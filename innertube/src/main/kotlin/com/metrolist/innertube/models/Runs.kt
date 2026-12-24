@@ -38,7 +38,9 @@ fun List<Run>.splitArtistsByConjunction(): List<Run> {
     )
     forEach { run ->
         val text = run.text
-        if (text.contains(conjunctionPattern)) {
+        // A name with a page of its own is one act, however it is written:
+        // "Jorge & Mateus" are not two singers.
+        if (run.navigationEndpoint == null && text.contains(conjunctionPattern)) {
             val parts = text.split(conjunctionPattern)
             parts.forEachIndexed { index, part ->
                 if (part.isNotBlank()) {

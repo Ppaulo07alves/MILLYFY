@@ -175,6 +175,13 @@ class PlaybackService : MediaLibraryService() {
                 maybeTriggerAutoplay(player.currentMediaItem)
                 noteLibrespotQuality()
             }
+            // The song ran out before anything was found to follow it.
+            if (playbackState == androidx.media3.common.Player.STATE_ENDED &&
+                player.currentMediaItem?.mediaId
+                    ?.let(dev.lelonio.square.backend.youtube.YouTubeBackend::isSong) == true
+            ) {
+                maybeTriggerAutoplay(player.currentMediaItem)
+            }
             planEngineChange()
         }
 
@@ -261,7 +268,13 @@ class PlaybackService : MediaLibraryService() {
             reason == androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
         if (!chosen || previous == null || current == null || previous == current) return
         if (player.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
-            player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
+            // YouTube's songs go on into others like them, so there it is off.
+            player.repeatMode =
+                if (dev.lelonio.square.backend.youtube.YouTubeBackend.isSong(current)) {
+                    androidx.media3.common.Player.REPEAT_MODE_OFF
+                } else {
+                    androidx.media3.common.Player.REPEAT_MODE_ALL
+                }
         }
     }
 
@@ -356,14 +369,22 @@ class PlaybackService : MediaLibraryService() {
         if (!container.preferences.autoplayInfinite.value) return
         // A queue being handed between engines is not one running out.
         if (handingOver || System.currentTimeMillis() - handedOverAt < HANDOVER_SETTLE_MS) return
-        if (player.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF) return
 
         val current = (if (video) null else mediaItem) ?: player.currentMediaItem ?: return
         val currentUri = current.mediaId
         if (dev.lelonio.square.backend.youtube.YouTubeBackend.isSong(currentUri)) {
-            maybeContinueYouTube()
+            val chosen = (0 until player.mediaItemCount).count {
+                player.getMediaItemAt(it).mediaMetadata.extras?.getBoolean(EXTRA_SMART_QUEUE) != true
+            }
+            val goesOn = SmartQueue.carriesOn(
+                repeatOne = player.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE,
+                repeatAll = player.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ALL,
+                chosen = chosen,
+            )
+            if (goesOn) maybeContinueYouTube()
             return
         }
+        if (player.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF) return
         if (!currentUri.startsWith("spotify:track:")) return
 
         val currentIdx = player.currentMediaItemIndex
@@ -508,7 +529,11 @@ class PlaybackService : MediaLibraryService() {
         ) return true
         if (next.isEmpty()) return false
         android.util.Log.i(TAG, "smart queue: ${next.size} songs after ${anchor.uri}")
+        val ended = target.playbackState == androidx.media3.common.Player.STATE_ENDED
         target.addMediaItems(next.map(::smartItem))
+        // Found after the last song was over: a player that has ended stays so
+        // until it is moved on.
+        if (ended && target.playWhenReady && target.hasNextMediaItem()) target.seekToNextMediaItem()
         return true
     }
 

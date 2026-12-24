@@ -56,6 +56,16 @@ object SmartQueue {
         return own + rest
     }
 
+    /**
+     * Whether the queue is to be carried on, repeat being what it is.
+     *
+     * Repeating the queue is for a list. Left on with one song chosen by
+     * itself, it played that song over and over, since nothing was looked for
+     * to follow it.
+     */
+    fun carriesOn(repeatOne: Boolean, repeatAll: Boolean, chosen: Int): Boolean =
+        !repeatOne && (!repeatAll || chosen <= 1)
+
     /** Whether [other] is sung by the main singer of [anchor], alone or with others. */
     fun sameArtist(anchor: CatalogTrack, other: CatalogTrack): Boolean {
         val uri = anchor.artistUri ?: anchor.artists.firstOrNull()?.uri

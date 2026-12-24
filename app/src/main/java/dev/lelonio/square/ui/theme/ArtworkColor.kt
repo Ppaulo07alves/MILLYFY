@@ -109,8 +109,15 @@ fun scrimColor(): Color {
 fun pageGround(): Color = when {
     lightPage() -> PageCeiling
     LocalPureBlack.current -> Color.Black
-    else -> PageFloor
+    else -> PawGround
 }
+
+/** One flat tone out of the paw field every page sits on; see PawField. */
+private val PawGround = Color(0xFF115E6B)
+
+/** What a record's colour is taken down towards: the dark, not the app's own blue. */
+@Composable
+private fun deepGround(): Color = if (lightPage()) pageGround() else PageFloor
 
 /** The listener's pure black for the dark pages; see PreferencesStore.pureBlack. */
 val LocalPureBlack = androidx.compose.runtime.staticCompositionLocalOf { false }
@@ -134,7 +141,7 @@ fun pageColorFor(accent: Color?): Color {
     return if (lightPage()) {
         liftedTone(accent, 0.62f)
     } else {
-        androidx.compose.ui.graphics.lerp(accent, ground, 0.7f)
+        androidx.compose.ui.graphics.lerp(accent, deepGround(), 0.7f)
     }
 }
 
@@ -166,7 +173,7 @@ fun pageColorForHex(hex: String?, lift: Boolean = true): Color {
         // colour to be a page and the reference draws it as it is. The little
         // that is taken off is for the ink, which has to sit on it.
         !lift -> androidx.compose.ui.graphics.lerp(picked, ground, 0.12f)
-        else -> androidx.compose.ui.graphics.lerp(picked, ground, 0.42f)
+        else -> androidx.compose.ui.graphics.lerp(picked, deepGround(), 0.42f)
     }
 }
 
@@ -376,7 +383,7 @@ fun footToneFor(foot: Color?, mix: Float = 0.34f, lift: Boolean = true): Color {
     return if (lift && lightPage()) {
         liftedTone(foot, mix)
     } else {
-        androidx.compose.ui.graphics.lerp(foot, ground, mix)
+        androidx.compose.ui.graphics.lerp(foot, deepGround(), mix)
     }
 }
 

@@ -688,6 +688,171 @@ class YouTubeBackend(private val account: YouTubeAccount) : MusicBackend {
         if (name.isEmpty()) emptyList() else YouTubeSearch().search(name).songs.map(::toCatalogTrack)
     }
 
+    /**
+     * The home page's own rows, from what was played lately: what the singers
+     * listened to, and others of the same kind, brought out lately; songs like
+     * those played; and the old records of the same people.
+     *
+     * The kind is told by the radio of the songs played, which is how YouTube
+     * itself groups them: a gospel song's is gospel. Each part can fail
+     * without the others.
+     */
+    suspend fun forYou(
+        recent: List<CatalogTrack>,
+        /** The charts already held, kept while they are of the same kind and of today. */
+        held: dev.lelonio.square.data.Charts,
+    ): dev.lelonio.square.data.ForYou = withContext(Dispatchers.IO) {
+        val taste = dev.lelonio.square.data.Taste
+        val queue = dev.lelonio.square.playback.SmartQueue
+        val seeds = taste.seeds(recent, TASTE_SINGERS)
+        if (seeds.isEmpty()) return@withContext dev.lelonio.square.data.ForYou()
+        val asker = Asker()
+        coroutineScope {
+            val radios = seeds.map { seed ->
+                async { asker.ask { radio(seed.uri) }.orEmpty() }
+            }.awaitAll()
+            val mixed = taste.takingTurns(radios)
+
+            fun addressOf(track: CatalogTrack) = track.artistUri ?: track.artists.firstNotNullOfOrNull { it.uri }
+            val own = seeds.mapNotNull { seed ->
+                addressOf(seed) ?: mixed.firstOrNull { queue.sameArtist(seed, it) }?.let(::addressOf)
+            }
+            val others = mixed.mapNotNull(::addressOf).groupingBy { it }.eachCount().entries
+                .sortedByDescending { it.value }.map { it.key }.filter { it !in own }
+            val genre = dev.lelonio.square.data.Genres.of(recent, mixed)
+            val now = System.currentTimeMillis()
+            val charts = async {
+                val fresh = held.genre == genre?.name.orEmpty() && now - held.at in 0..CHARTS_AGE_MS &&
+                    held.brazil.isNotEmpty() && held.world.isNotEmpty()
+                if (fresh) return@async held
+                val read = charts(genre, asker)
+                // Half an answer is asked for again before the others are.
+                read.copy(at = if (asker.failed) now - CHARTS_AGE_MS + CHARTS_RETRY_MS else now)
+            }
+            val releases = (own + others).distinct().take(TASTE_PAGES).mapIndexed { rank, address ->
+                async { asker.ask { releasesOf(address, rank) }.orEmpty() }
+            }.awaitAll().flatten()
+
+            val thisYear = java.time.Year.now().value
+            val newest = taste.newest(releases, thisYear, TASTE_NEW).map { (singer, album) ->
+                async {
+                    asker.ask { YouTube.album(album.browseId).getOrThrow().songs.firstOrNull() }?.let { song ->
+                        val track = toCatalogTrack(song)
+                        if (track.artist.isBlank()) track.copy(artist = singer) else track
+                    }
+                }
+            }.awaitAll().filterNotNull().distinctBy { it.uri }
+
+            val heard = recent.mapTo(HashSet()) { it.uri }
+            dev.lelonio.square.data.ForYou(
+                singers = seeds.map(queue::mainArtist),
+                newest = newest,
+                similar = mixed.filter { it.uri !in heard }.distinctBy { it.uri }.take(TASTE_SIMILAR),
+                classics = taste.classics(releases, thisYear, TASTE_ROW).mapNotNull { (singer, album) ->
+                    toCatalogPlaylist(album)?.copy(subtitle = "$singer • ${album.year}")
+                }.distinctBy { it.uri },
+                charts = charts.await(),
+                at = now,
+            )
+        }
+    }
+
+    /**
+     * The most played in Brazil and in the world.
+     *
+     * Of one kind, they are ranked by the plays YouTube Music counts for each
+     * song: Brazilian singers' songs in the first, everybody's in the second.
+     * YouTube publishes no chart by kind, so the songs are found by searching
+     * for the kind and its best known singers. With no kind to go by, they are
+     * YouTube's own Top 100 for the country and for the world.
+     */
+    private suspend fun charts(
+        genre: dev.lelonio.square.data.Genre?,
+        asker: Asker,
+    ): dev.lelonio.square.data.Charts = coroutineScope {
+        if (genre == null) {
+            suspend fun top(id: String) = asker.ask {
+                YouTube.playlist(id).getOrThrow().songs.take(CHART_ROW).map(::toCatalogTrack)
+            }.orEmpty()
+            val brazil = async { top(TOP_BRAZIL) }
+            val world = async { top(TOP_WORLD) }
+            return@coroutineScope dev.lelonio.square.data.Charts(brazil = brazil.await(), world = world.await())
+        }
+        suspend fun counted(queries: List<String>) = queries.map { query ->
+            async {
+                asker.ask { YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrThrow().items }.orEmpty()
+                    .filterIsInstance<SongItem>()
+                    .map { toCatalogTrack(it) to dev.lelonio.square.data.Genres.plays(it.playsText) }
+            }
+        }.awaitAll().flatten()
+        val here = async { counted(genre.here + genre.brazilians.take(CHART_SINGERS)) }
+        val abroad = async { counted(genre.abroad + genre.foreigners.take(CHART_SINGERS)) }
+        val brazilian = here.await().filter { (track, _) -> genre.isBrazilian(track) }
+        val foreign = abroad.await().filter { (track, _) -> genre.sings(track) }
+        dev.lelonio.square.data.Charts(
+            genre = genre.name,
+            brazil = dev.lelonio.square.data.Genres.ranked(brazilian, CHART_ROW),
+            world = dev.lelonio.square.data.Genres.ranked(brazilian + foreign, CHART_ROW),
+        )
+    }
+
+    /**
+     * Asks YouTube for the home page's rows a little at a time.
+     *
+     * It is some dozens of requests for something nobody is waiting on, and
+     * YouTube turns an address away that asks too much too fast, which would
+     * take search and playback with it. So two at once with a breath between,
+     * and nothing more once it has said no.
+     */
+    private class Asker {
+        private val gate = kotlinx.coroutines.sync.Semaphore(TASTE_PARALLELISM)
+
+        @Volatile private var refused = false
+
+        /** Whether anything asked for did not come. */
+        @Volatile var failed = false
+            private set
+
+        suspend fun <T> ask(what: suspend () -> T): T? = gate.withPermit {
+            if (refused) return@withPermit null
+            kotlinx.coroutines.delay(TASTE_PAUSE_MS)
+            runCatching { what() }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                failed = true
+                val status = (it as? io.ktor.client.plugins.ResponseException)?.response?.status?.value
+                if (status == 403 || status == 429) refused = true
+                android.util.Log.w(LOG_TAG, "for you: $it")
+            }.getOrNull()
+        }
+    }
+
+    /** The dated records of one singer, with their name; asked for through an [Asker]. */
+    private suspend fun releasesOf(
+        address: String,
+        rank: Int,
+    ): List<dev.lelonio.square.data.Taste.Release<Pair<String, AlbumItem>>> {
+        val page = YouTube.artist(publicArtistId(address.removePrefix(ARTIST_PREFIX))).getOrThrow()
+        val shelves = page.sections.filter { section -> section.items.any { it is AlbumItem } }
+        // The page itself holds the newest; the old ones are behind the
+        // albums' "see all".
+        val whole = shelves.firstOrNull()?.moreEndpoint?.takeIf { !it.browseId.startsWith("VL") }
+            ?.let { runCatching { everyArtistItem(it) }.getOrNull() }.orEmpty()
+        return (shelves.flatMap { it.items.withIndex() } + whole.withIndex())
+            .mapNotNull { (place, item) ->
+                val album = item as? AlbumItem ?: return@mapNotNull null
+                dev.lelonio.square.data.Taste.Release(
+                    item = page.artist.title to album,
+                    title = album.title,
+                    singer = rank,
+                    year = album.year ?: return@mapNotNull null,
+                    place = place,
+                )
+            }
+            .distinctBy { it.item.second.browseId }
+            // A record without the voice is not one to listen to.
+            .filterNot { "playback" in it.title.lowercase() }
+    }
+
     /** Conversions run on past the list that asked for them; see [asSongs]. */
     private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
@@ -1034,6 +1199,23 @@ class YouTubeBackend(private val account: YouTubeAccount) : MusicBackend {
 
     companion object {
         private const val TAG = "SquareYouTube"
+
+        /** What [forYou] reads: singers followed, pages opened, and how much of each it shows. */
+        private const val TASTE_SINGERS = 3
+        private const val TASTE_PAGES = 6
+        private const val TASTE_PARALLELISM = 2
+        private const val TASTE_PAUSE_MS = 250L
+        private const val TASTE_NEW = 9
+        private const val TASTE_ROW = 12
+        private const val TASTE_SIMILAR = 20
+        private const val CHART_ROW = 20
+        private const val CHART_SINGERS = 10
+        private const val CHARTS_AGE_MS = 48 * 60 * 60_000L
+        private const val CHARTS_RETRY_MS = 3 * 60 * 60_000L
+
+        /** YouTube's own weekly lists, "Top 100 music videos": Brazil's and the world's. */
+        private const val TOP_BRAZIL = "PL4fGSI1pDJn4Gs2meaJRo9O8PNYvhjHIg"
+        private const val TOP_WORLD = "PL4fGSI1pDJn5kI81J1fYWK5eZRl1zJ5kM"
         private const val HERO_SIZE = 1200
         private val BYLINE_JOINERS = setOf("&", "e", "and", "y", "et", "und", "x", "i", "и", "ve", "और", "feat.", "ft.")
         private const val COUNTERPART_PARALLELISM = 6

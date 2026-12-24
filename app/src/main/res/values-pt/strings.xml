@@ -835,4 +835,11 @@
     <string name="output_pair_other">Conectar em outro aparelho</string>
     <string name="output_disconnect">Desconectar %1$s</string>
     <string name="output_disconnect_hint">Toque em %1$s, ou na engrenagem ao lado, para desconectar ou esquecer.</string>
+    <string name="for_you_because">Porque você ouviu %1$s</string>
+    <string name="for_you_new">Lançamentos para você</string>
+    <string name="for_you_similar">Parecidas com o que você ouve</string>
+    <string name="for_you_classics">Clássicos para ouvir</string>
+    <string name="charts_brazil">Mais tocadas do Brasil</string>
+    <string name="charts_world">Mais tocadas do mundo</string>
+    <string name="charts_every_kind">Todos os estilos</string>
 </resources>

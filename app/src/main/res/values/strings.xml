@@ -914,4 +914,11 @@
     <string name="output_pair_other">Connect another device</string>
     <string name="output_disconnect">Disconnect %1$s</string>
     <string name="output_disconnect_hint">Tap %1$s, or the gear beside it, to disconnect or forget it.</string>
+    <string name="for_you_because">Because you listened to %1$s</string>
+    <string name="for_you_new">New releases for you</string>
+    <string name="for_you_similar">Like what you listen to</string>
+    <string name="for_you_classics">Classics to discover</string>
+    <string name="charts_brazil">Most played in Brazil</string>
+    <string name="charts_world">Most played in the world</string>
+    <string name="charts_every_kind">Every style</string>
 </resources>

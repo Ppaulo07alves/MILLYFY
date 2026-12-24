@@ -1776,27 +1776,7 @@ private fun YouTubeHome(
             }
         }
 
-        val featured = home.rows.firstOrNull { it.tracks.isNotEmpty() }
-        if (featured != null) {
-            item(key = "featured") {
-                FeaturedCard(featured.tracks.first()) { onPlayTrending(featured.tracks, 0) }
-            }
-        }
-
-        // Signed out, this is the country's home rather than the listener's.
-        if (!signedIn && !offline) {
-            item(key = "sign-in") {
-                dev.lelonio.square.ui.components.SignInHint(
-                    onSignIn = onSignIn,
-                    modifier = Modifier.arrives("row").padding(start = 20.dp, end = 20.dp, top = 16.dp),
-                )
-            }
-        }
-
-        // Whatever shelves YouTube sent, in its own order and under its own
-        // titles. Not reshaped into a fixed set of rows: the page is different
-        // signed in and signed out, and it changes on its own besides.
-        home.rows.forEachIndexed { index, row ->
+        fun shelf(index: Int, row: dev.lelonio.square.backend.HomeRow) {
             item(key = "head-$index-${row.title}") { Heading(row.title, row.strapline) }
 
             if (row.tracks.isNotEmpty()) {
@@ -1829,6 +1809,32 @@ private fun YouTubeHome(
                 }
             }
         }
+
+        // Then the listener's own: what is most played of the kind they listen
+        // to, what came out, and the old records.
+        home.rows.take(home.own).forEachIndexed(::shelf)
+
+        val featured = home.rows.drop(home.own).firstOrNull { it.tracks.isNotEmpty() }
+        if (featured != null) {
+            item(key = "featured") {
+                FeaturedCard(featured.tracks.first()) { onPlayTrending(featured.tracks, 0) }
+            }
+        }
+
+        // Signed out, this is the country's home rather than the listener's.
+        if (!signedIn && !offline) {
+            item(key = "sign-in") {
+                dev.lelonio.square.ui.components.SignInHint(
+                    onSignIn = onSignIn,
+                    modifier = Modifier.arrives("row").padding(start = 20.dp, end = 20.dp, top = 16.dp),
+                )
+            }
+        }
+
+        // Whatever shelves YouTube sent, in its own order and under its own
+        // titles. Not reshaped into a fixed set of rows: the page is different
+        // signed in and signed out, and it changes on its own besides.
+        home.rows.drop(home.own).forEachIndexed { at, row -> shelf(home.own + at, row) }
 
         // The end of the page, which is where the next one is asked for.
         if (home.hasMore) {

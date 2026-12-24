@@ -526,6 +526,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** YouTube Music's own home page, as it laid it out; see [MusicBackend.homeFeed]. */
     data class YouTubeHomeState(
         val rows: List<HomeRow> = emptyList(),
+        /** How many of [rows], from the top, are the listener's own; see [forYou]. */
+        val own: Int = 0,
         val chips: List<HomeChip> = emptyList(),
         /** Which filter is on, by title; null is the home page itself. */
         val chip: String? = null,
@@ -543,6 +545,64 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _youtubeHome = MutableStateFlow(YouTubeHomeState())
     val youtubeHome: StateFlow<YouTubeHomeState> = _youtubeHome.asStateFlow()
     private var youtubeHomeJob: Job? = null
+
+    private val forYouStore = dev.lelonio.square.data.ForYouStore(getApplication<SquareApplication>().filesDir)
+
+    // As last read, from the first moment: it takes a while to put together.
+    private val _forYou = MutableStateFlow(forYouStore.load())
+
+    /** The home rows that follow what is being listened to; see YouTubeBackend.forYou. */
+    val forYou: StateFlow<dev.lelonio.square.data.ForYou> = _forYou.asStateFlow()
+    private var forYouTriedAt = 0L
+
+    /**
+     * Keeps [forYou] in step with the plays: read again when the singers most
+     * listened to change, and otherwise every few hours, since it takes some
+     * dozens of requests.
+     */
+    private suspend fun followTaste() {
+        combine(
+            container.recentStore.tracks,
+            container.preferences.backend,
+            dev.lelonio.square.playback.OfflineMode.active,
+        ) { tracks, backend, offline ->
+            if (offline || backend != BackendId.YOUTUBE_MUSIC) emptyList()
+            // Not episodes: a podcast says nothing of a taste in music.
+            else tracks.filter {
+                dev.lelonio.square.backend.youtube.YouTubeBackend.isSong(it.uri) && it.releasedAt == null
+            }
+        }.distinctUntilChanged().collectLatest { recent ->
+            if (recent.isEmpty()) return@collectLatest
+            val singers = dev.lelonio.square.data.Taste.seeds(recent, _forYou.value.singers.size.coerceAtLeast(1))
+                .map(dev.lelonio.square.playback.SmartQueue::mainArtist)
+            val shown = !_forYou.value.isEmpty
+            val old = System.currentTimeMillis() - _forYou.value.at !in 0..FOR_YOU_AGE_MS
+            if (shown && !old && singers.toSet() == _forYou.value.singers.toSet()) return@collectLatest
+            // One that came to nothing is not asked for again at every song.
+            val waited = System.currentTimeMillis() - forYouTriedAt
+            if (waited in 0 until FOR_YOU_RETRY_MS) return@collectLatest
+            // Songs being skipped through are not a taste yet.
+            if (shown && !old) delay(FOR_YOU_SETTLE_MS)
+            forYouTriedAt = System.currentTimeMillis()
+            val found = runCatching { container.youtubeBackend.forYou(recent, _forYou.value.charts) }
+                .onFailure {
+                    if (it is CancellationException) {
+                        // Another song began meanwhile: not a failure.
+                        forYouTriedAt = 0
+                        throw it
+                    }
+                }
+                .getOrNull() ?: return@collectLatest
+            if (found.isEmpty) return@collectLatest
+            // A part that did not come this time keeps what it had.
+            val before = _forYou.value
+            _forYou.value = found.copy(
+                charts = found.charts.takeIf { it.brazil.isNotEmpty() && it.world.isNotEmpty() }
+                    ?: before.charts.takeIf { it.brazil.isNotEmpty() } ?: found.charts,
+            )
+            withContext(Dispatchers.IO) { forYouStore.save(_forYou.value) }
+        }
+    }
 
     /** One of the other two tabs when the source is not Spotify; see [MusicBackend.newRows]. */
     data class SourceRowsState(
@@ -975,6 +1035,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
         }
+
+        viewModelScope.launch { followTaste() }
 
         viewModelScope.launch {
             RemoteConnect.devices.collect { cluster -> updateDeviceList(cluster) }
@@ -2748,6 +2810,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // back in with it and signing out would mean nothing.
         dev.lelonio.square.auth.EngineCredentials.clear(getApplication())
         container.recentStore.clear()
+        forYouStore.clear()
+        _forYou.value = dev.lelonio.square.data.ForYou()
         listeningSync?.cancel()
         lastListeningSync = 0L
         viewModelScope.launch { container.listeningStore.clear() }
@@ -8044,6 +8108,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         /** How many songs "Listen again" shows. */
         const val RECENT_SHOWN = 20
+        const val FOR_YOU_AGE_MS = 6 * 60 * 60_000L
+        const val FOR_YOU_RETRY_MS = 10 * 60_000L
+        const val FOR_YOU_SETTLE_MS = 15_000L
 
         /** Each track is its own access-point round trip. */
         /** Tracks resolved per access-point round trip; see loadContextInto. */

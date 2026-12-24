@@ -74,6 +74,16 @@ class PlaybackStore(context: Context) {
         return runCatching { json.decodeFromString(SavedPlayback.serializer(), raw) }
             .getOrNull()
             ?.takeIf { it.tracks.isNotEmpty() }
+            // One song repeating is for the sitting it was asked for in. Kept,
+            // a YouTube song put back days later played over and over.
+            ?.let { saved ->
+                val youtube = dev.lelonio.square.backend.youtube.YouTubeBackend.isSong(saved.tracks.first().uri)
+                if (youtube && saved.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
+                    saved.copy(repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF)
+                } else {
+                    saved
+                }
+            }
     }
 
     fun clear() = prefs.edit().remove(KEY_STATE).apply()

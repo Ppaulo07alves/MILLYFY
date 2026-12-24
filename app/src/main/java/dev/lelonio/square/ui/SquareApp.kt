@@ -1231,7 +1231,13 @@ fun SquareApp(
     /** False only until the source has been picked once; see BackendChoiceScreen. */
     val backendChosen by preferences.backendChosen.collectAsStateWithLifecycle()
     val backend by preferences.backend.collectAsStateWithLifecycle()
-    val youtubeHome by viewModel.youtubeHome.collectAsStateWithLifecycle()
+    val forYou by viewModel.forYou.collectAsStateWithLifecycle()
+    val sourceHome by viewModel.youtubeHome.collectAsStateWithLifecycle()
+    // The listener's own rows before the service's, on the page itself; a
+    // filter is a page of its own.
+    val forYouRows = forYouRows(forYou)
+    val youtubeHome = if (sourceHome.chip == null) sourceHome.copy(rows = forYouRows + sourceHome.rows, own = forYouRows.size)
+    else sourceHome
     val sourceNew by viewModel.sourceNew.collectAsStateWithLifecycle()
     val sourceRadio by viewModel.sourceRadio.collectAsStateWithLifecycle()
     // Whether YouTube Music knows whose it is, for the pages that suggest
@@ -2152,6 +2158,7 @@ fun SquareApp(
                                 youtubeHome = if (offlineNow) {
                                     youtubeHome.copy(
                                         rows = youtubeHome.rows.onThisPhone(true, downloadedFiles.keys),
+                                        own = forYouRows.onThisPhone(true, downloadedFiles.keys).size,
                                         chips = emptyList(),
                                         cursor = null,
                                         loading = false,
@@ -4894,7 +4901,17 @@ private fun AppBackdrop() {
     // itself, on the player, and on the controls that mean "this one, now" —
     // the play button, the lit tab, the row that is playing — which is where a
     // colour says something.
-    Box(Modifier.fillMaxSize().background(pageGround()))
+    //
+    // The ground is the launcher icon's, paws and all, so the app and its icon
+    // are one thing. Pure black, where it was asked for, stays pure black.
+    if (dev.lelonio.square.ui.theme.LocalPureBlack.current && !dev.lelonio.square.ui.theme.lightPage()) {
+        Box(Modifier.fillMaxSize().background(pageGround()))
+    } else {
+        dev.lelonio.square.ui.components.PawField(
+            light = dev.lelonio.square.ui.theme.lightPage(),
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 @Composable
@@ -5139,8 +5156,7 @@ private fun Player.cycleRepeatMode() {
  * user's. The trouble with that is who it leaves behind: an app no store can
  * reach, whose owner never opens the settings, stays on the version it was
  * installed with forever, security fixes and all. So it runs on its own now,
- * with the cost kept small: at most one request an hour, and one
- * dialog per release, ever.
+ * each time the app is opened, and says so each time until it is installed.
  *
  * Everything that can go wrong is silence. The check is not something the user
  * asked for, so a failure is not something to tell them about.
@@ -5180,7 +5196,11 @@ private fun UpdatePrompt(
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             val now = System.currentTimeMillis()
-            if (now - prefs.lastUpdateCheck() < UPDATE_CHECK_INTERVAL_MS) return@repeatOnLifecycle
+            // The app just opened always asks.
+            if (UpdateNotice.asked && now - prefs.lastUpdateCheck() in 0 until UPDATE_CHECK_INTERVAL_MS) {
+                return@repeatOnLifecycle
+            }
+            UpdateNotice.asked = true
             // Recorded before the call rather than after it: a phone with no
             // network would otherwise ask again at every launch, which is the
             // one shape of this that would be a nuisance.
@@ -5200,9 +5220,10 @@ private fun UpdatePrompt(
     var offered by remember { mutableStateOf<Updater.State.Available?>(null) }
     var dismissed by remember { mutableStateOf(false) }
     (state as? Updater.State.Available)?.let { found ->
-        // Already offered, and turned down. The version is remembered rather
-        // than a flag, so the next release is news again.
-        if (found.version != prefs.skippedUpdate()) {
+        // Put away for now: said again the next time the app is opened, for as
+        // long as this version is not installed. The version is remembered
+        // rather than a flag, so the next release is news again.
+        if (found.version != UpdateNotice.putAway) {
             // A newer release than the one put away is news again in this
             // session too, not only after the app is next started: a music
             // app stays open for days, and the sheet stayed hidden (#229).
@@ -5259,7 +5280,7 @@ private fun UpdatePrompt(
             }
         },
         onDismiss = {
-            prefs.setSkippedUpdate(available.version)
+            UpdateNotice.putAway = available.version
             dismissed = true
         },
         backdrop = backdrop,
@@ -5276,17 +5297,22 @@ private fun UpdatePrompt(
 }
 
 /**
- * At most one check an hour, however often the app is opened.
+ * Between checks while the app stays open, coming and going from the front.
  *
- * Six hours used to be the gap, and releases come out more often than that:
- * one published soon after a check went unannounced until the app had been
- * opened past the gap, so it was found in the settings first (#229). One an
- * hour is still well inside GitHub's sixty unauthenticated requests an hour.
+ * An hour used to be the gap, and held for a fresh start too: one published
+ * soon after a check went unannounced however often the app was opened. This is
+ * still well inside GitHub's sixty unauthenticated requests an hour.
  */
-private const val UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000L
+private const val UPDATE_CHECK_INTERVAL_MS = 10 * 60 * 1000L
+
+/** What this run of the app has asked and been told about updates. */
+private object UpdateNotice {
+    var asked = false
+    var putAway: String? = null
+}
 
 /** How soon a check that failed is tried again. */
-private const val UPDATE_RETRY_MS = 15 * 60 * 1000L
+private const val UPDATE_RETRY_MS = 60 * 1000L
 
 private fun savedPlaybackSeed(context: android.content.Context): PlaybackState? {
     val saved = dev.lelonio.square.data.PlaybackStore(context).load() ?: return null
@@ -5592,4 +5618,19 @@ internal fun BoxScope.OutputSheet(
             ) { bluetooth(hint) }
         }
     }
+}
+
+/** What follows from the recent plays, as rows of the home page. */
+@Composable
+private fun forYouRows(forYou: dev.lelonio.square.data.ForYou): List<dev.lelonio.square.backend.HomeRow> {
+    val because = forYou.singers.takeIf { it.isNotEmpty() }
+        ?.let { stringResource(R.string.for_you_because, it.joinToString(", ")) }
+    val kind = forYou.charts.genre.ifEmpty { stringResource(R.string.charts_every_kind) }
+    return listOf(
+        dev.lelonio.square.backend.HomeRow(stringResource(R.string.charts_brazil), tracks = forYou.charts.brazil, strapline = kind),
+        dev.lelonio.square.backend.HomeRow(stringResource(R.string.charts_world), tracks = forYou.charts.world, strapline = kind),
+        dev.lelonio.square.backend.HomeRow(stringResource(R.string.for_you_new), tracks = forYou.newest, strapline = because),
+        dev.lelonio.square.backend.HomeRow(stringResource(R.string.for_you_similar), tracks = forYou.similar, strapline = because),
+        dev.lelonio.square.backend.HomeRow(stringResource(R.string.for_you_classics), items = forYou.classics, strapline = because),
+    ).filterNot { it.isEmpty }
 }

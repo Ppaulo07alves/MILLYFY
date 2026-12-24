@@ -155,7 +155,10 @@ object SearchPage {
                         } != null,
                     libraryAddToken = libraryTokens.addToken,
                     libraryRemoveToken = libraryTokens.removeToken,
-                    isEpisode = renderer.isEpisode
+                    isEpisode = renderer.isEpisode,
+                    playsText = renderer.flexColumns.drop(2).lastOrNull()
+                        ?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
+                        ?.joinToString("") { it.text }
                 )
             }
             renderer.isArtist -> {
