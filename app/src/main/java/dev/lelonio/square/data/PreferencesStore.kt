@@ -272,7 +272,7 @@ class PreferencesStore(context: Context) {
     enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
     private val _themeMode = MutableStateFlow(
-        ThemeMode.entries.firstOrNull { it.name == prefs.getString(KEY_THEME_MODE, null) } ?: ThemeMode.SYSTEM,
+        ThemeMode.entries.firstOrNull { it.name == prefs.getString(KEY_THEME_MODE, null) } ?: ThemeMode.LIGHT,
     )
 
     /**
@@ -358,7 +358,8 @@ class PreferencesStore(context: Context) {
     enum class CoverSource { SPOTIFY, APPLE_MUSIC }
 
     private val _animatedCoverSource = MutableStateFlow(
-        CoverSource.entries.firstOrNull { it.name == prefs.getString(KEY_COVER_SOURCE, null) } ?: CoverSource.SPOTIFY,
+        // Spotify's Canvas needs the Spotify source, which this app does not have.
+        CoverSource.APPLE_MUSIC,
     )
 
     /**

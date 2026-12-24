@@ -936,42 +936,10 @@ fun SettingsScreen(
             }
         }
 
-        if (shown == SettingsPage.App && android.os.Build.VERSION.SDK_INT >= 31 && "system" in openGroups) {
-            groupItem("links", Group.SYSTEM) {
-                Section(stringResource(R.string.spotify_links)) {
-                    Text(
-                        stringResource(R.string.spotify_links_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkDim,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                    )
-                    RowDivider()
-                    ActionRow(
-                        stringResource(R.string.open_by_default),
-                        destructive = false,
-                    ) {
-                        // Android's own screen, because this is Android's own
-                        // decision: an app cannot claim a domain it does not
-                        // own, and the listener granting it here is the whole
-                        // point of the design.
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.provider.Settings
-                                        .ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
-                                    android.net.Uri.parse("package:${context.packageName}"),
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         if (shown == SettingsPage.App && "system" in openGroups) groupEnd(Group.SYSTEM)
 
         if (shown == SettingsPage.About) item("author") {
-            Section(stringResource(R.string.developed_by)) {
+            Section(stringResource(R.string.based_on)) {
                 val uriHandler = LocalUriHandler.current
                 Row(
                     Modifier
@@ -1051,7 +1019,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    "Square ${BuildConfig.VERSION_NAME}",
+                    "MILLYFY ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -1075,74 +1043,6 @@ fun SettingsScreen(
 
         if (shown == SettingsPage.About && "about" in openGroups) groupEnd(Group.ABOUT)
 
-        if (shown == SettingsPage.About) groupHeading(Group.HELP, open = "help" in openGroups) { toggleGroup("help") }
-
-        // Where to take a question, an idea or a problem. Beside the report,
-        // which is what a problem needs attached: the whole errand on one
-        // page, rather than a web address to go and find.
-        if (shown == SettingsPage.About && "help" in openGroups) groupItem("help", Group.HELP) {
-            val uriHandler = LocalUriHandler.current
-            Section(stringResource(R.string.help_feedback)) {
-                ActionRow(
-                    stringResource(R.string.telegram_community),
-                    destructive = false,
-                    icon = PhosphorIcons.Regular.TelegramLogo,
-                ) { uriHandler.openUri(TELEGRAM_COMMUNITY_URL) }
-                RowDivider()
-                ActionRow(
-                    stringResource(R.string.help_discussions),
-                    destructive = false,
-                    icon = PhosphorIcons.Regular.ChatsCircle,
-                ) { uriHandler.openUri(DISCUSSIONS_URL) }
-                RowDivider()
-                ActionRow(
-                    stringResource(R.string.help_report_problem),
-                    destructive = false,
-                    icon = PhosphorIcons.Regular.Bug,
-                ) { uriHandler.openUri(NEW_ISSUE_URL) }
-            }
-        }
-
-        if (shown == SettingsPage.About && "help" in openGroups) groupEnd(Group.HELP)
-
-        if (shown == SettingsPage.About) groupHeading(Group.PERMISSIONS, open = "permissions" in openGroups) { toggleGroup("permissions") }
-
-        // Last, and tighter than the rest: a reference for whoever wants to
-        // check what the app asks Spotify for, not something anyone does.
-        if (shown == SettingsPage.About && "permissions" in openGroups) groupItem("permissions", Group.PERMISSIONS) {
-            Section(stringResource(R.string.permissions_asked)) {
-                Text(
-                    stringResource(R.string.permissions_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkDim,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                )
-                SCOPES.forEach { (scope, why) ->
-                    RowDivider()
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            scope,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkDim,
-                            modifier = Modifier.weight(0.9f),
-                        )
-                        Text(
-                            stringResource(why),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1.1f),
-                        )
-                    }
-                }
-            }
-        }
-
-        if (shown == SettingsPage.About && "permissions" in openGroups) groupEnd(Group.PERMISSIONS)
 
         // Spotify's sign-out, so only while Spotify is the source. On YouTube
         // Music the account section above has its own, and this one signed the
@@ -1364,17 +1264,7 @@ private fun SettingsIndex(
                             .tileSpot(tiles, page.name) { openedNow.value == page },
                     ) { onOpen(page) }
                 }
-                // The support tile fills the gap a row of one would leave, and
-                // makes its own row when the pages divide evenly.
-                if (last && pair.size == 1) {
-                    SupportTile(Modifier.weight(1f).recedes(true, behind)) { uriHandler.openUri(KOFI_URL) }
-                }
-            }
-            if (last && pair.size == 2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SupportTile(Modifier.weight(1f).recedes(true, behind)) { uriHandler.openUri(KOFI_URL) }
-                    Spacer(Modifier.weight(1f))
-                }
+                if (last && pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
 
@@ -1473,7 +1363,7 @@ private fun StorageChart() {
 @Composable
 private fun IndexFooter() {
     Text(
-        "Square ${BuildConfig.VERSION_NAME}",
+        "MILLYFY ${BuildConfig.VERSION_NAME}",
         style = MaterialTheme.typography.bodySmall,
         color = InkDim,
         modifier = Modifier.arrives("caption").fillMaxWidth().padding(top = 8.dp),
@@ -1839,7 +1729,6 @@ private fun CanvasSection(backdrop: Backdrop) {
         (context.applicationContext as dev.lelonio.square.SquareApplication).preferences
     }
     val enabled by store.canvasEnabled.collectAsStateWithLifecycle()
-    val source by store.animatedCoverSource.collectAsStateWithLifecycle()
 
     Section(stringResource(R.string.canvas)) {
         DownloadSwitch(
@@ -1849,23 +1738,6 @@ private fun CanvasSection(backdrop: Backdrop) {
             backdrop = backdrop,
             onChange = store::setCanvasEnabled,
         )
-    }
-    // Only with them on: off, nothing moves whichever it would have been.
-    if (enabled) {
-        Section(stringResource(R.string.animated_cover_source)) {
-            dev.lelonio.square.data.PreferencesStore.CoverSource.entries.forEachIndexed { index, choice ->
-                if (index > 0) RowDivider()
-                ChoiceRow(
-                    label = stringResource(
-                        when (choice) {
-                            dev.lelonio.square.data.PreferencesStore.CoverSource.SPOTIFY -> R.string.animated_cover_spotify
-                            dev.lelonio.square.data.PreferencesStore.CoverSource.APPLE_MUSIC -> R.string.animated_cover_apple
-                        },
-                    ),
-                    selected = choice == source,
-                ) { store.setAnimatedCoverSource(choice) }
-            }
-        }
     }
 }
 

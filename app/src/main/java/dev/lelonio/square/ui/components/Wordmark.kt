@@ -128,53 +128,12 @@ fun AppPlate(
     }
 }
 
-/**
- * The app's mark with no plate under it.
- *
- * The launcher icon is a tile: artwork on a coloured square, because that is
- * what a launcher draws. On a page of the app itself there is nothing for a
- * tile to sit on — it reads as a sticker of the icon rather than as the app's
- * own mark — so what is used is the wave alone, in the page's ink.
- *
- * Drawn from the same file the launcher art came from — see
- * `app/icon-src/wave-square.svg` — rather than from the stroked approximation
- * the themed launcher icon carries, which was a redrawing of it by hand and
- * showed at this size.
- */
+/** The app's icon, in its own colours; see res/drawable-nodpi/logo_app.png. */
 @Composable
-fun AppGlyph(size: Dp, modifier: Modifier = Modifier, tint: Color = Ink) {
-    Icon(
-        painter = painterResource(R.drawable.ic_app_mark),
+fun AppGlyph(size: Dp, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Image(
+        painter = painterResource(R.drawable.logo_app),
         contentDescription = null,
-        tint = tint,
         modifier = modifier.size(size),
     )
 }
-
-/** S Q U A R E, as polylines on the grid described in [SquareWordmark]. */
-internal val GLYPHS: List<List<List<Pair<Float, Float>>>> = listOf(
-    // S
-    listOf(listOf(6f to 0f, 0f to 0f, 0f to 5f, 6f to 5f, 6f to 10f, 0f to 10f)),
-    // Q: a closed box with the tail dropped out of the bottom right.
-    listOf(
-        listOf(0f to 0f, 6f to 0f, 6f to 10f, 0f to 10f, 0f to 0f),
-        listOf(4f to 8f, 4f to 12f),
-    ),
-    // U
-    listOf(listOf(0f to 0f, 0f to 10f, 6f to 10f, 6f to 0f)),
-    // A: the apex is a corner, not a point.
-    listOf(
-        listOf(0f to 10f, 0f to 0f, 6f to 0f, 6f to 10f),
-        listOf(0f to 6f, 6f to 6f),
-    ),
-    // R: the leg comes straight down instead of splaying.
-    listOf(
-        listOf(0f to 10f, 0f to 0f, 6f to 0f, 6f to 5f, 0f to 5f),
-        listOf(3f to 5f, 3f to 10f),
-    ),
-    // E
-    listOf(
-        listOf(6f to 0f, 0f to 0f, 0f to 10f, 6f to 10f),
-        listOf(0f to 5f, 4f to 5f),
-    ),
-)

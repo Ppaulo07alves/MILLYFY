@@ -5,7 +5,7 @@
     <style name="Theme.Square" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">@color/marca_fundo</item>
     </style>
     <!-- A playlist cover in the widget's bottom row; see widget_square. -->
     <style name="WidgetPlaylist">

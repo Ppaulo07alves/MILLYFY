@@ -173,12 +173,12 @@ private val LightBase = Color(0xFFF1F2F6)
  */
 private val DarkFilm = Color.White.copy(alpha = 0.10f)
 private val DarkFilmStrong = Color.White.copy(alpha = 0.16f)
-private val LightFilm = Color.White.copy(alpha = 0.55f)
-private val LightFilmStrong = Color.White.copy(alpha = 0.72f)
+private val LightFilm = Color.White.copy(alpha = 0.72f)
+private val LightFilmStrong = Color.White.copy(alpha = 0.86f)
 
 /** Text and icons, on whichever side of the page they have to be read from. */
 private val DarkInk = Color(0xFFF7F8FA)
-private val LightInk = Color(0xFF15161A)
+private val LightInk = Color(0xFF2B1D13)
 
 /**
  * The colour text and icons are drawn in.

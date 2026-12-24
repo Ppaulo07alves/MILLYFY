@@ -1,12 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    The square wave, for the media notification.
-
-    White and flat on purpose: Android draws a notification's small icon as a
-    silhouette from its alpha channel alone, so any colour in here would be
-    thrown away. Traced from app/icon-src/wave-square.svg, which is where the
-    app's own mark comes from.
--->
+<!-- The app's flat mark: the paw from the launcher icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -14,5 +7,5 @@
     android:viewportHeight="256">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M240,128v56a8,8,0,0,1,-8,8H128a8,8,0,0,1,-8,-8V80H32v48a8,8,0,0,1,-16,0V72a8,8,0,0,1,8,-8H128a8,8,0,0,1,8,8V176h88V128a8,8,0,0,1,16,0Z" />
+        android:pathData="M35,122a21,27,0,1,0,42,0a21,27,0,1,0,-42,0ZM76,72a22,30,0,1,0,44,0a22,30,0,1,0,-44,0ZM136,72a22,30,0,1,0,44,0a22,30,0,1,0,-44,0ZM179,122a21,27,0,1,0,42,0a21,27,0,1,0,-42,0ZM128,120C160,120,202,164,202,196C202,222,178,228,158,220C138,212,118,212,98,220C78,228,54,222,54,196C54,164,96,120,128,120Z" />
 </vector>
