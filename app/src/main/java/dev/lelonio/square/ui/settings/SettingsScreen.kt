@@ -938,75 +938,6 @@ fun SettingsScreen(
 
         if (shown == SettingsPage.App && "system" in openGroups) groupEnd(Group.SYSTEM)
 
-        if (shown == SettingsPage.About) item("author") {
-            Section(stringResource(R.string.based_on)) {
-                val uriHandler = LocalUriHandler.current
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { uriHandler.openUri(GITHUB_URL) }
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // GitHub serves the account picture at `<user>.png`, so the
-                    // avatar follows whatever it is set to rather than being a
-                    // copy checked in here.
-                    Artwork(
-                        url = "$GITHUB_URL.png",
-                        title = GITHUB_USER,
-                        modifier = Modifier
-                            .size(54.dp)
-                            .softShadow(CircleShape, elevation = 10.dp),
-                        corner = 27.dp,
-                        decodeSize = 54.dp,
-                    )
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .padding(start = 14.dp),
-                    ) {
-                        Text(GITHUB_USER, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            GITHUB_URL.removePrefix("https://"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkDim,
-                        )
-                    }
-                    Icon(
-                        PhosphorIcons.Regular.ArrowUpRight,
-                        contentDescription = null,
-                        tint = InkDim,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                RowDivider()
-                // Beside the name rather than under About: it is about the
-                // person who makes the app, not about the build.
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { uriHandler.openUri(KOFI_URL) }
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.support_development), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            KOFI_URL.removePrefix("https://"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkDim,
-                        )
-                    }
-                    Icon(
-                        PhosphorIcons.Regular.ArrowUpRight,
-                        contentDescription = null,
-                        tint = InkDim,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-
         // The version as a statement rather than a row: it is the one fact
         // anybody is asked for when they report something, and it was the
         // smallest line on the page.
@@ -1255,11 +1186,7 @@ private fun SettingsIndex(
         }
         }
 
-        // Six places, and a seventh tile that is not a place: it leaves the app
-        // for the Ko-fi page. Last, and in the same shape as the rest, because
-        // it is an offer rather than a setting — asking louder than that would
-        // be asking on a screen somebody opened to change something.
-        val uriHandler = LocalUriHandler.current
+        // Six places, and no more.
         val pages = SettingsPage.entries.filter { it != SettingsPage.Account }
         val rows = pages.chunked(2)
         rows.forEachIndexed { index, pair ->
@@ -1386,18 +1313,6 @@ private fun PageTile(page: SettingsPage, modifier: Modifier = Modifier, onClick:
         icon = page.icon,
         title = stringResource(page.title),
         summary = stringResource(page.summary),
-        modifier = modifier,
-        onClick = onClick,
-    )
-}
-
-/** Not a page: the one tile that leaves the app. */
-@Composable
-private fun SupportTile(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Tile(
-        icon = PhosphorIcons.Regular.HandHeart,
-        title = stringResource(R.string.support_development),
-        summary = KOFI_URL.removePrefix("https://"),
         modifier = modifier,
         onClick = onClick,
     )
@@ -2265,6 +2180,18 @@ private fun Licences() {
             )
         }
         if (open) {
+            // The app this one is made from. Its licence asks for the author's
+            // name, the licence and the source to be found from here.
+            val uriHandler = LocalUriHandler.current
+            Text(
+                stringResource(R.string.based_on) + " Lelonio — GPL-3.0",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkDim,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { runCatching { uriHandler.openUri(SOURCE_URL) } }
+                    .padding(horizontal = 18.dp, vertical = 3.dp),
+            )
             LICENCES.forEach { (what, licence) ->
                 Text(
                     "$what — $licence",
@@ -2834,6 +2761,9 @@ private val SCOPES = listOf(
     "ugc-image-upload" to R.string.scope_cover,
 )
 
+/** This app's own source, whose README says what it was made from. */
+private const val SOURCE_URL = "https://github.com/${BuildConfig.MARCA_REPOSITORIO}"
+
 private val LICENCES = listOf(
     "librespot" to "MIT",
     "Bungee" to "MPL-2.0",
@@ -2850,10 +2780,3 @@ private val LICENCES = listOf(
     "GNU C Library (modified, for Soloist)" to "LGPL-2.1-or-later",
     "libgcc_s, libatomic (for Soloist)" to "GPL-3.0 with GCC Runtime Library Exception",
 )
-
-private const val GITHUB_USER = "Lelonio"
-private const val GITHUB_URL = "https://github.com/Lelonio"
-private const val KOFI_URL = "https://ko-fi.com/lelonio"
-private const val DISCUSSIONS_URL = "https://github.com/Lelonio/Square/discussions"
-private const val TELEGRAM_COMMUNITY_URL = "https://t.me/+SAOhZ4HTFpMwNDJk"
-private const val NEW_ISSUE_URL = "https://github.com/Lelonio/Square/issues/new/choose"
