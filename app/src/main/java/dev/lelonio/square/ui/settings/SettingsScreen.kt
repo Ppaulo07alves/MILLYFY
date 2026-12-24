@@ -1019,7 +1019,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    "MILLYFY ${BuildConfig.VERSION_NAME}",
+                    "MillyFy ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -1363,7 +1363,7 @@ private fun StorageChart() {
 @Composable
 private fun IndexFooter() {
     Text(
-        "MILLYFY ${BuildConfig.VERSION_NAME}",
+        "MillyFy ${BuildConfig.VERSION_NAME}",
         style = MaterialTheme.typography.bodySmall,
         color = InkDim,
         modifier = Modifier.arrives("caption").fillMaxWidth().padding(top = 8.dp),

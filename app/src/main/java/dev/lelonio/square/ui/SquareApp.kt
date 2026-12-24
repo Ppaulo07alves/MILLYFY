@@ -371,6 +371,25 @@ private fun neutralTabInk(): Color = dev.lelonio.square.ui.theme.inkOn(
     if (dev.lelonio.square.ui.theme.lightPage()) Color(0xFFFAFAFA) else Color(0xFF23232A),
 )
 
+/**
+ * What the bars are filled with on a phone that cannot blur what is behind
+ * them: nearly solid, or the page's own text reads through the tabs. Null
+ * where the real glass runs.
+ */
+@Composable
+private fun solidBarFilm(): Color? {
+    val blurs = dev.lelonio.square.ui.glass.backdrop.isRenderEffectSupported() &&
+        dev.lelonio.square.ui.glass.isGlassAllowed()
+    return when {
+        blurs -> null
+        dev.lelonio.square.ui.theme.lightPage() -> Color.White
+        else -> Color(0xFF1B1714)
+    }
+}
+
+private fun dev.lelonio.square.ui.glass.GlassEffectConfig.readable(film: Color?) =
+    if (film == null) this else copy(surfaceTintColor = film, surfaceOpacity = 0.96f)
+
 /** Roughly what the search circle takes: the row's height, which is its own. */
 private val SearchCircle = 58.dp
 
@@ -1721,7 +1740,8 @@ fun SquareApp(
         val tabAccount = remember(serviceLabel, ready?.displayName, ready?.avatarUrl) {
             dev.lelonio.square.ui.components.TabAccount(
                 service = serviceLabel,
-                name = ready?.displayName.orEmpty(),
+                // Signed out, the source gives its own name for the account.
+                name = ready?.displayName.orEmpty().takeIf { it != serviceLabel }.orEmpty(),
                 avatarUrl = ready?.avatarUrl,
                 onOpenSettings = { openSettings.value() },
             )
@@ -2911,16 +2931,17 @@ fun SquareApp(
                             }
                         dev.lelonio.square.ui.player.PlayerMorph.behind = pageBackdrop
                     }
+                    val barFilm = solidBarFilm()
                     val barConfig = if (glassConfig.navBarEnabled) {
                         chromeConfig
                     } else {
                         glassConfig.copy(style = flat)
-                    }
+                    }.readable(barFilm)
                     val pillConfig = if (glassConfig.miniPlayerEnabled) {
                         chromeConfig
                     } else {
                         glassConfig.copy(style = flat)
-                    }
+                    }.readable(barFilm)
                     // Nothing special while the bar changes shape.
                     //
                     // Two things were tried there and both were worse than what
@@ -3111,7 +3132,7 @@ fun SquareApp(
                     // with a colour of its own it is that colour, at the
                     // strength the other tabs only lean towards; on the neutral
                     // pages it is plain ink, chosen by the film it sits on.
-                    val tabAccent = pageTint?.let { litTabInk(it) } ?: neutralTabInk()
+                    val tabAccent = pageTint?.let { litTabInk(it) } ?: dev.lelonio.square.ui.theme.Accent
 
                     // What the lit slot is filled with. The listener's own glass
                     // settings still own it — the puck was a surface of this

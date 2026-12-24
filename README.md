@@ -1,6 +1,6 @@
-<p align="center"><img src="app/icon-src/millyfy.png" width="140" alt="Ícone do MILLYFY"></p>
+<p align="center"><img src="app/icon-src/millyfy.png" width="140" alt="Ícone do MillyFy"></p>
 
-# MILLYFY
+# MillyFy
 
 Aplicativo Android para ouvir o YouTube Music: listas e paradas ao abrir, busca,
 letras sincronizadas e download para ouvir offline. O login com o Google é

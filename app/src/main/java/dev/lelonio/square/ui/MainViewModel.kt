@@ -1989,10 +1989,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // on its way.
                     if (it is kotlinx.coroutines.CancellationException) throw it
                     android.util.Log.e(TAG, "search failed: ${chain(it)}", it)
-                    _search.value = _search.value.copy(loading = false, error = describe(it))
+                    _search.value = _search.value.copy(loading = false, error = string(R.string.search_failed) + " (" + searchErrorCode(it) + ")")
                 }
         }
     }
+
+    /** Short enough to read off a photo of the screen: "403", "UnknownHostException". */
+    private fun searchErrorCode(error: Throwable): String =
+        Regex("invalid: (\\d{3})").find(error.message.orEmpty())?.groupValues?.get(1)
+            ?: error::class.java.simpleName
 
     private suspend fun resolveSpotifyLink(link: dev.lelonio.square.data.util.SpotifyLink): SearchResults =
         withContext(Dispatchers.IO) {
@@ -7940,7 +7945,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         /** How many track lists to keep resolved; see contextCache. */
         const val CONTEXT_CACHE_SIZE = 8
 
-        const val SEARCH_DEBOUNCE_MS = 300L
+        const val SEARCH_DEBOUNCE_MS = 550L
         const val SEARCH_CACHE_SIZE = 30
         const val SEARCH_CACHE_MS = 5 * 60 * 1000L
 

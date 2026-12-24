@@ -272,7 +272,7 @@ class PreferencesStore(context: Context) {
     enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
     private val _themeMode = MutableStateFlow(
-        ThemeMode.entries.firstOrNull { it.name == prefs.getString(KEY_THEME_MODE, null) } ?: ThemeMode.LIGHT,
+        ThemeMode.entries.firstOrNull { it.name == prefs.getString(KEY_THEME_MODE, null) } ?: ThemeMode.DARK,
     )
 
     /**

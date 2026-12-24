@@ -55,9 +55,8 @@ fun TabHeader(
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val account = LocalTabAccount.current
-    val line = overline ?: account?.let {
-        listOf(it.service, it.name.takeIf { name -> name.isNotBlank() }).filterNotNull().joinToString(" · ")
-    }
+    val brand = androidx.compose.ui.res.stringResource(dev.lelonio.square.R.string.app_name)
+    val line = overline ?: account?.let { listOf(brand, it.name).filter(String::isNotBlank).joinToString(" · ") }
     Column(modifier.fillMaxWidth().padding(top = topPadding)) {
         Row(
             Modifier

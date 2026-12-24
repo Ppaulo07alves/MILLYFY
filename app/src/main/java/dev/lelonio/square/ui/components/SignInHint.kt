@@ -29,7 +29,6 @@ import dev.lelonio.square.R
 import dev.lelonio.square.ui.glass.pressable
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.lightPage
-import dev.lelonio.square.ui.theme.pageGround
 
 /**
  * What signing in to YouTube Music would add, where its absence shows.
@@ -59,13 +58,13 @@ fun SignInHint(onSignIn: () -> Unit, modifier: Modifier = Modifier) {
                 Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(Ink.copy(alpha = 0.06f)),
+                    .background(dev.lelonio.square.ui.theme.Accent.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     PhosphorIcons.Fill.YoutubeLogo,
                     contentDescription = null,
-                    tint = Ink,
+                    tint = dev.lelonio.square.ui.theme.Accent,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -85,7 +84,7 @@ fun SignInHint(onSignIn: () -> Unit, modifier: Modifier = Modifier) {
                 .pressable(onSignIn, pressedScale = 0.96f)
                 .height(38.dp)
                 .clip(CircleShape)
-                .background(Ink)
+                .background(dev.lelonio.square.ui.theme.Accent)
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -93,7 +92,7 @@ fun SignInHint(onSignIn: () -> Unit, modifier: Modifier = Modifier) {
                 stringResource(R.string.youtube_sign_in),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = pageGround(),
+                color = if (lightPage()) Color.White else Color(0xFF1A130D),
                 maxLines = 1,
             )
         }

@@ -40,8 +40,13 @@ fun FilterChip(
 ) {
     val light = lightPage()
     val base = if (light) Color.Black else Color.White
-    val contentColor = if (ink != Color.Unspecified) ink else base.copy(alpha = 0.9f)
-    val selectedColor = base.copy(alpha = if (light) 0.1f else 0.3f)
+    // The chosen one is filled with the app's accent, with ink that reads on it.
+    val contentColor = when {
+        selected -> if (light) Color.White else Color(0xFF1A130D)
+        ink != Color.Unspecified -> ink
+        else -> base.copy(alpha = 0.9f)
+    }
+    val selectedColor = dev.lelonio.square.ui.theme.Accent
     val glowUnselected = base.copy(alpha = if (light) 0.05f else 0.2f)
 
     LiquidButton(

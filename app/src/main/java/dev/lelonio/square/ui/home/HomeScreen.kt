@@ -37,6 +37,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.adamglin.phosphoricons.Fill
+import com.adamglin.phosphoricons.fill.Play
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -72,7 +75,6 @@ import androidx.compose.ui.unit.lerp
 import dev.lelonio.square.ui.glass.backdrop.Backdrop
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
-import com.adamglin.phosphoricons.regular.ArrowsLeftRight
 import com.adamglin.phosphoricons.regular.SpotifyLogo
 import com.adamglin.phosphoricons.regular.YoutubeLogo
 import androidx.compose.foundation.layout.Spacer
@@ -823,30 +825,16 @@ private fun Header(
                             transformOrigin = TransformOrigin(0f, 0f)
                         },
                 ) {
-                    Icon(
-                        serviceIcon,
-                        contentDescription = stringResource(service),
-                        tint = InkDim,
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .size(15.dp),
-                    )
                     Text(
                         listOfNotNull(
-                            stringResource(service),
+                            stringResource(greeting()),
                             name.takeIf { it.isNotBlank() },
-                        ).joinToString(" · "),
+                        ).joinToString(", "),
                         modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         color = InkDim,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                    Icon(
-                        PhosphorIcons.Regular.ArrowsLeftRight,
-                        contentDescription = null,
-                        tint = InkDim,
-                        modifier = Modifier.padding(start = 6.dp).size(14.dp),
                     )
                 }
                 // The app's own name, at the size the account name used to be.
@@ -855,12 +843,10 @@ private fun Header(
                 // collapses rather than leaving, because a bar with nothing in
                 // it says nothing about where you are.
                 AppLockup(
-                    // Larger than the bare mark was: the glass around it is
-                    // part of the shape now, and the drawing inside has to stay
-                    // the size it was to read at a glance.
-                    iconSize = 44.dp,
-                    nameHeight = 22.dp,
-                    plate = backdrop,
+                    // Bare: the icon is a plate of its own, and on a second
+                    // one it stood small in the middle of it.
+                    iconSize = 54.dp,
+                    nameHeight = 30.dp,
                     modifier = Modifier
                         .arrives("title")
                         .padding(top = 10.dp)
@@ -1453,7 +1439,7 @@ private fun Heading(text: String, strapline: String? = null, top: androidx.compo
             Text(
                 it.uppercase(),
                 style = MaterialTheme.typography.labelMedium,
-                color = InkDim,
+                color = dev.lelonio.square.ui.theme.Accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(bottom = 2.dp),
@@ -1487,7 +1473,7 @@ private fun QuickPicks(tracks: List<CatalogTrack>, onPlay: (Int) -> Unit) {
         itemsIndexed(columns, key = { _, column -> column.first().uri }) { columnIndex, column ->
             Column(
                 Modifier.width(width),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 column.forEachIndexed { rowIndex, track ->
                     QuickPickRow(track) {
@@ -1505,19 +1491,20 @@ private fun QuickPickRow(track: CatalogTrack, onClick: () -> Unit) {
         Modifier
             .arrives("row")
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(Ink.copy(alpha = 0.07f))
             .pressable(onClick)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+            .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(
             url = track.artworkUrl,
             title = track.name,
-            modifier = Modifier.size(52.dp),
-            corner = 10.dp,
-            decodeSize = 52.dp,
+            modifier = Modifier.size(56.dp),
+            corner = 12.dp,
+            decodeSize = 56.dp,
         )
-        Column(Modifier.padding(start = 12.dp)) {
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
             Text(
                 track.name,
                 style = MaterialTheme.typography.titleMedium,
@@ -1529,6 +1516,72 @@ private fun QuickPickRow(track: CatalogTrack, onClick: () -> Unit) {
                 color = InkDim,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.arrives("caption"))
+        }
+        PlayDot(34.dp)
+    }
+}
+
+/** The play mark of a song card: the accent, with a dark arrow in it. */
+@Composable
+private fun PlayDot(size: Dp) {
+    val light = dev.lelonio.square.ui.theme.lightPage()
+    Box(
+        Modifier.size(size).clip(CircleShape).background(dev.lelonio.square.ui.theme.Accent),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            PhosphorIcons.Fill.Play,
+            contentDescription = null,
+            tint = if (light) Color.White else Color(0xFF1A130D),
+            modifier = Modifier.size(size * 0.46f),
+        )
+    }
+}
+
+/** The first song of the page, large: its cover across the page, to play. */
+@Composable
+private fun FeaturedCard(track: CatalogTrack, onPlay: () -> Unit) {
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        Modifier
+            .arrives("row")
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp)
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .height(216.dp)
+            .clip(shape)
+            .pressable(onPlay),
+    ) {
+        Artwork(url = track.artworkUrl, title = track.name, modifier = Modifier.fillMaxSize(), corner = 26.dp)
+        // Black whichever the theme: it is the picture's own shade, and the
+        // words on it are white.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0.25f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.88f)),
+            ),
+        )
+        Row(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(18.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    track.name,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    track.artist,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            PlayDot(54.dp)
         }
     }
 }
@@ -1684,17 +1737,6 @@ private fun YouTubeHome(
                 bottom = contentPadding.calculateBottomPadding(),
             ),
         ) {
-        // First, above the page it would change: signed out, this is the
-        // country's home rather than the listener's.
-        if (!signedIn) {
-            item(key = "sign-in") {
-                dev.lelonio.square.ui.components.SignInHint(
-                    onSignIn = onSignIn,
-                    modifier = Modifier.arrives("row").padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
-                )
-            }
-        }
-
         // YouTube's own filters, where it sent any: each is a page in its own
         // right rather than a sieve over this one.
         if (home.chips.isNotEmpty()) {
@@ -1704,6 +1746,23 @@ private fun YouTubeHome(
                     selected = home.chip,
                     backdrop = backdrop,
                     onPick = onPickChip,
+                )
+            }
+        }
+
+        val featured = home.rows.firstOrNull { it.tracks.isNotEmpty() }
+        if (featured != null) {
+            item(key = "featured") {
+                FeaturedCard(featured.tracks.first()) { onPlayTrending(featured.tracks, 0) }
+            }
+        }
+
+        // Signed out, this is the country's home rather than the listener's.
+        if (!signedIn) {
+            item(key = "sign-in") {
+                dev.lelonio.square.ui.components.SignInHint(
+                    onSignIn = onSignIn,
+                    modifier = Modifier.arrives("row").padding(start = 20.dp, end = 20.dp, top = 16.dp),
                 )
             }
         }

@@ -33,7 +33,7 @@ fun SquareWordmark(
 ) {
     val size = with(androidx.compose.ui.platform.LocalDensity.current) { height.toSp() }
     androidx.compose.material3.Text(
-        androidx.compose.ui.res.stringResource(R.string.app_name),
+        brandName(androidx.compose.ui.res.stringResource(R.string.app_name)),
         modifier = modifier,
         color = color,
         maxLines = 1,
@@ -42,6 +42,20 @@ fun SquareWordmark(
             lineHeight = size * 1.2f,
         ),
     )
+}
+
+/** The name with its last capital onwards in the accent: Milly + Fy. */
+@Composable
+private fun brandName(name: String) = androidx.compose.ui.text.buildAnnotatedString {
+    val cut = name.indexOfLast { it.isUpperCase() }
+    append(name)
+    if (cut > 0) {
+        addStyle(
+            androidx.compose.ui.text.SpanStyle(color = dev.lelonio.square.ui.theme.Accent),
+            cut,
+            name.length,
+        )
+    }
 }
 
 /**
@@ -69,7 +83,7 @@ fun AppLockup(
         } else {
             AppPlate(iconSize, plate)
         }
-        Spacer(Modifier.width(iconSize * 0.32f))
+        Spacer(Modifier.width(iconSize * 0.26f))
         SquareWordmark(nameHeight)
     }
 }
