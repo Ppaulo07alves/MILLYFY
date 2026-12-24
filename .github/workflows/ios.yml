@@ -19,14 +19,19 @@ jobs:
     timeout-minutes: 15
     container: swift:6.0-noble
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cd ios && swiftc -swift-version 5 MillyFy/Core/*.swift Teste/main.swift -o /tmp/teste && /tmp/teste
 
   app:
-    runs-on: macos-15
+    # Apple's machines are often all taken: whichever comes first will do.
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15-intel, macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: ios
       - name: Project
@@ -42,14 +47,14 @@ jobs:
           zip -qry MillyFy.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: MillyFy-iPhone
+          name: MillyFy-iPhone-${{ matrix.mac }}
           path: ios/MillyFy.ipa
       - name: Pictures from a simulated iPhone
         continue-on-error: true
         run: |
           cd ios
           xcodebuild -project MillyFy.xcodeproj -scheme MillyFy -configuration Release -sdk iphonesimulator \
-            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep error: sim.log; exit 1; }
+            -derivedDataPath build ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep error: sim.log; exit 1; }
           id=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
           xcrun simctl install "$id" build/Build/Products/Release-iphonesimulator/MillyFy.app
@@ -67,5 +72,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: fotos
+          name: fotos-${{ matrix.mac }}
           path: ios/fotos

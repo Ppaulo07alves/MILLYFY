@@ -30,7 +30,7 @@ workflows:
         script: |
           cd ios
           xcodebuild -project MillyFy.xcodeproj -scheme MillyFy -configuration Release -sdk iphonesimulator \
-            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep error: sim.log; exit 1; }
+            -derivedDataPath build ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep error: sim.log; exit 1; }
           id=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
           xcrun simctl install "$id" build/Build/Products/Release-iphonesimulator/MillyFy.app

@@ -28,5 +28,6 @@ while let s = try? await yt.stream("Z1Y36AY8coU", after: way) {
     print("som, caminho", way, s.live ? "HLS" : "AAC", "de", s.bytes, "recebidos", sent, "código", code, Int(s.seconds), "s")
     if sent > 1000 && code < 300 { sound = true }
 }
+if way < 0 { do { _ = try await yt.stream("Z1Y36AY8coU") } catch { print("som recusado:", error) } }
 await check("som") { sound }
 exit(bad == 0 ? 0 : 1)
