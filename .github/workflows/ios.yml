@@ -9,7 +9,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: swift:6.0-noble
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd ios && swiftc -swift-version 5 MillyFy/Core/*.swift Teste/main.swift -o /tmp/teste && /tmp/teste
+
   app:
     runs-on: macos-15
     timeout-minutes: 40
@@ -32,3 +44,28 @@ jobs:
         with:
           name: MillyFy-iPhone
           path: ios/MillyFy.ipa
+      - name: Pictures from a simulated iPhone
+        continue-on-error: true
+        run: |
+          cd ios
+          xcodebuild -project MillyFy.xcodeproj -scheme MillyFy -configuration Release -sdk iphonesimulator \
+            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep error: sim.log; exit 1; }
+          id=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
+          xcrun simctl install "$id" build/Build/Products/Release-iphonesimulator/MillyFy.app
+          mkdir -p fotos
+          foto() { nome=$1; espera=$2; shift 2
+            xcrun simctl launch --console-pty --terminate-running-process "$id" com.millyfy.ios "$@" > "fotos/$nome.txt" 2>&1 &
+            sleep "$espera"; xcrun simctl io "$id" screenshot "fotos/$nome.png"; }
+          foto tocando 45 -tocar "gabriela rocha lugar secreto" -tela YES -baixar YES
+          foto inicio 40
+          foto novidades 15 -aba novidades
+          foto buscar 12 -aba buscar
+          foto cantor 12 -cantor UCtilVkO8eHizeFSs5s5vvCA
+          foto biblioteca 8 -aba biblioteca
+          cat fotos/tocando.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fotos
+          path: ios/fotos
