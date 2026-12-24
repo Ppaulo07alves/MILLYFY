@@ -11,12 +11,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Required from API 33 for the playback notification to be visible. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!--
-      Square updates itself: it re-implements Spotify's protocol, so the Play
-      Store is out and its own releases are the only channel there is. The user
-      still confirms every install in Android's own dialog.
-    -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!--
       Reading the audio already on the phone. Square hands downloading to
@@ -78,29 +72,7 @@
                 <category android:name="android.intent.category.APP_MUSIC" />
             </intent-filter>
 
-            <!--
-              Spotify's own scheme. Nothing verifies these, so a phone with both
-              apps installed simply asks which one, and a phone with only Square
-              opens Square.
-            -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="spotify" />
-            </intent-filter>
 
-            <!--
-              The links people actually send each other.
-
-              `autoVerify` asks Android to check for a statement file on the
-              host, and open.spotify.com will never carry one naming this app, so
-              the check fails and the link is not handled automatically. That is
-              the platform working as designed: since Android 12 a web link
-              belongs to whoever the domain vouches for, and everyone else has to
-              be chosen by hand, once, under "Open by default" — which the
-              settings screen links to.
-            -->
             <!--
               A Jam link shared to Square, from Spotify or a chat: "Share" →
               Square joins it, with no setting changed for Square to open
@@ -110,14 +82,6 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
-            </intent-filter>
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="open.spotify.com" />
-                <data android:scheme="http" android:host="open.spotify.com" />
-                <data android:scheme="https" android:host="link.tospotify.com" />
             </intent-filter>
         </activity>
 

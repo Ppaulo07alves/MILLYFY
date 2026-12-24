@@ -487,10 +487,6 @@ fun SettingsScreen(
             }
         }
 
-        if (shown == SettingsPage.Playback && "sound" in openGroups) groupItem("backend", Group.SOUND) {
-            BackendSection()
-        }
-
         if (shown == SettingsPage.Playback && showSpotify && "sound" in openGroups &&
             dev.lelonio.square.playback.soloist.SoloistRuntime.isSupported(context)) groupItem("engine", Group.SOUND) {
             EngineSection()
@@ -1064,14 +1060,6 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = InkDim,
                 )
-            }
-        }
-
-        // The update on its own, never folded away: the one thing on this
-        // page somebody comes to do rather than to read.
-        if (shown == SettingsPage.About) item("update") {
-            Section(null) {
-                UpdateRow(askToInstall)
             }
         }
 

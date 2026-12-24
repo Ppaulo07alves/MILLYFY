@@ -48,6 +48,12 @@ val keystoreProperties = Properties().apply {
     if (file.exists()) file.inputStream().use(::load)
 }
 
+/** Name, id and colours of this app; see marca.properties. */
+val marca = Properties().apply {
+    rootProject.file("marca.properties").reader(Charsets.UTF_8).use(::load)
+}
+fun marcaColour(key: String) = "0xFF" + marca.getProperty(key).trim().removePrefix("#").uppercase()
+
 android {
     namespace = "dev.lelonio.square"
     compileSdk = 37
@@ -57,7 +63,7 @@ android {
     experimentalProperties["android.experimental.r8.dex-startup-optimization"] = true
 
     defaultConfig {
-        applicationId = "dev.lelonio.square"
+        applicationId = marca.getProperty("id").trim()
         // cpal's Android host is AAudio, which the ndk crate gates at API 26.
         minSdk = 26
         // soloist-android spike: 28 lets the app execute what it downloads.
@@ -66,6 +72,11 @@ android {
         versionName = "2.14.0"
         buildConfigField("boolean", "VERBOSE_LOG", "false")
         buildConfigField("boolean", "GLASS_FLAGS", "false")
+        resValue("string", "app_name", marca.getProperty("nome").trim())
+        buildConfigField("int", "MARCA_DESTAQUE", marcaColour("corDestaque"))
+        buildConfigField("int", "MARCA_FUNDO_ESCURO", marcaColour("corFundoEscuro"))
+        buildConfigField("int", "MARCA_FUNDO_CLARO", marcaColour("corFundoClaro"))
+        buildConfigField("boolean", "MARCA_SEGUE_CAPA", marca.getProperty("corSegueCapa").trim())
 
         // Bungee only for the ABIs that ship; see the splits below.
         externalNativeBuild {
@@ -189,11 +200,8 @@ android {
         }
     }
 
-    // Soloist's runtime (glibc's loader and libraries, our libpulse, the
-    // seccomp helpers and the memfd launcher), named lib*.so so the installer
-    // puts them in the native library dir: the one place an app targeting
-    // API 29+ may execute and map code from. See soloist/README.md.
-    sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs", "src/soloist/jniLibs")
+    // YouTube Music only: Soloist (Spotify's player) is not packaged.
+    sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs")
 
     packaging {
         // The Rust cdylib is already stripped by the release profile; letting

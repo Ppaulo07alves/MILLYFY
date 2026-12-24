@@ -5,7 +5,6 @@
     through Crowdin (see crowdin.yml).
 -->
 <resources>
-    <string name="app_name">Square</string>
     <!-- Shared -->
     <string name="back">Quay lại</string>
     <string name="close">Đóng</string>

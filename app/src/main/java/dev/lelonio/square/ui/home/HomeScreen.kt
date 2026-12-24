@@ -812,10 +812,6 @@ private fun Header(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .arrives("overline")
-                        .clickable(
-                            onClickLabel = stringResource(if (service == R.string.backend_spotify) R.string.backend_youtube else R.string.backend_spotify),
-                            onClick = onSwitchSource,
-                        )
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
                             val height = ((1f - collapse()) * placeable.height).toInt()

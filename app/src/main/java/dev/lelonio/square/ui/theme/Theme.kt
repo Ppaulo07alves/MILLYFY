@@ -71,7 +71,7 @@ fun SquareTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    val base = seed ?: DefaultAccent
+    val base = seed?.takeIf { dev.lelonio.square.BuildConfig.MARCA_SEGUE_CAPA } ?: DefaultAccent
     val accent = if (darkTheme) base.liftFor(DarkBase) else base.deepenFor(LightBase)
 
     // Beside the scheme and not in it: everything reads the scheme, and an
@@ -229,7 +229,7 @@ val InkDim: Color
  * anything near it makes the app read as a clone no matter how the rest is laid
  * out.
  */
-private val DefaultAccent = Color(0xFF7C5CE6)
+private val DefaultAccent = Color(dev.lelonio.square.BuildConfig.MARCA_DESTAQUE)
 
 /** Brighten until the colour reads against a near-black background. */
 private fun Color.liftFor(background: Color): Color {

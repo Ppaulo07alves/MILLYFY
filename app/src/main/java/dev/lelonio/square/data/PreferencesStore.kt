@@ -511,21 +511,17 @@ class PreferencesStore(context: Context) {
         prefs.edit().putBoolean(KEY_PLAYER_OPEN, value).apply()
     }
 
-    private val _backend = MutableStateFlow(
-        runCatching { dev.lelonio.square.backend.BackendId.valueOf(prefs.getString(KEY_BACKEND, null) ?: "") }
-            .getOrDefault(dev.lelonio.square.backend.BackendId.SPOTIFY),
-    )
+    // This version plays from YouTube Music alone; whatever was saved is ignored.
+    private val _backend = MutableStateFlow(dev.lelonio.square.backend.BackendId.YOUTUBE_MUSIC)
 
     /** Which [dev.lelonio.square.backend.MusicBackend] the app plays through. */
     val backend: StateFlow<dev.lelonio.square.backend.BackendId> = _backend.asStateFlow()
 
-    fun setBackend(value: dev.lelonio.square.backend.BackendId) {
-        _backend.value = value
-        _backendChosen.value = true
-        prefs.edit().putString(KEY_BACKEND, value.name).apply()
-    }
+    /** The source is fixed, so there is nothing to switch to. */
+    @Suppress("UNUSED_PARAMETER")
+    fun setBackend(value: dev.lelonio.square.backend.BackendId) = Unit
 
-    private val _backendChosen = MutableStateFlow(prefs.contains(KEY_BACKEND))
+    private val _backendChosen = MutableStateFlow(true)
 
     /**
      * Whether the user has ever picked a source.

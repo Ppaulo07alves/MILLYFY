@@ -24,54 +24,24 @@ import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.theme.Ink
 
-/**
- * The name, drawn rather than typeset.
- *
- * The icon is a square wave: one stroke width, right angles only, no curve
- * anywhere. No font shipped with Android says that — a bold sans still has
- * round bowls on S and Q and a diagonal on R — and pulling in a display face
- * for six letters costs more than the six letters do.
- *
- * So the letterforms are the same primitive as the icon: polylines on a 6×10
- * grid, orthogonal segments, square caps and joins. The Q's tail drops below
- * the baseline, which is the one thing that keeps it from reading as an O.
- *
- * Sized by its height: the width follows from the grid, so callers give this a
- * height and let it measure itself.
- */
+/** The app's name, from marca.properties, set to stand [height] tall. */
 @Composable
 fun SquareWordmark(
     height: Dp,
     modifier: Modifier = Modifier,
     color: Color = Ink,
 ) {
-    Canvas(
-        modifier
-            .height(height)
-            // 6 glyphs on a 9.5-unit advance, over a 12-unit box.
-            .width(height * (6f * 9.5f / 12f)),
-    ) {
-        val unit = size.height / 12f
-        // The stroke stays near one unit and the advance well over the glyph
-        // width, or the counters close up and the word turns into a dark block.
-        val stroke = unit * 1.15f
-        val path = Path()
-        GLYPHS.forEachIndexed { index, lines ->
-            val originX = index * 9.5f * unit + stroke / 2f
-            lines.forEach { points ->
-                points.forEachIndexed { at, (gx, gy) ->
-                    val x = originX + gx * unit
-                    val y = gy * unit + stroke / 2f
-                    if (at == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-            }
-        }
-        drawPath(
-            path,
-            color = color,
-            style = Stroke(width = stroke, cap = StrokeCap.Square, join = StrokeJoin.Miter),
-        )
-    }
+    val size = with(androidx.compose.ui.platform.LocalDensity.current) { height.toSp() }
+    androidx.compose.material3.Text(
+        androidx.compose.ui.res.stringResource(R.string.app_name),
+        modifier = modifier,
+        color = color,
+        maxLines = 1,
+        style = androidx.compose.material3.MaterialTheme.typography.displayLarge.copy(
+            fontSize = size,
+            lineHeight = size * 1.2f,
+        ),
+    )
 }
 
 /**

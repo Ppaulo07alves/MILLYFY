@@ -26,7 +26,7 @@ import dev.lelonio.square.ui.components.canonicalArtworkKey
  * Not pure black: a page that ends on #000 against a phone's own black bezel
  * has no bottom edge, and the last shelf on it looks like it is falling off.
  */
-val PageFloor = Color(0xFF0A0A0C)
+val PageFloor = Color(dev.lelonio.square.BuildConfig.MARCA_FUNDO_ESCURO)
 
 /**
  * And where it ends up on the other side, when the system is set to light.
@@ -34,7 +34,7 @@ val PageFloor = Color(0xFF0A0A0C)
  * Not pure white, for the same reason the floor is not pure black: a page that
  * ends on #FFF has no edge against a white status bar or a white sheet over it.
  */
-val PageCeiling = Color(0xFFF1F1F5)
+val PageCeiling = Color(dev.lelonio.square.BuildConfig.MARCA_FUNDO_CLARO)
 
 /**
  * The same colour, taken up towards paper instead of down towards the floor.
