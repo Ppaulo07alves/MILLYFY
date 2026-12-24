@@ -143,6 +143,7 @@ import com.adamglin.phosphoricons.regular.Download
 import com.adamglin.phosphoricons.regular.LinkSimple
 import com.adamglin.phosphoricons.regular.PencilSimple
 import com.adamglin.phosphoricons.regular.Bluetooth
+import com.adamglin.phosphoricons.regular.X
 import com.adamglin.phosphoricons.regular.SpeakerHigh
 import com.adamglin.phosphoricons.fill.CheckCircle
 import com.adamglin.phosphoricons.regular.PushPin
@@ -2148,7 +2149,16 @@ fun SquareApp(
                                 youtubeMode =
                                     backend == dev.lelonio.square.backend.BackendId.YOUTUBE_MUSIC,
                                 onRetryOnline = viewModel::retryOnline,
-                                youtubeHome = youtubeHome,
+                                youtubeHome = if (offlineNow) {
+                                    youtubeHome.copy(
+                                        rows = youtubeHome.rows.onThisPhone(true, downloadedFiles.keys),
+                                        chips = emptyList(),
+                                        cursor = null,
+                                        loading = false,
+                                    )
+                                } else {
+                                    youtubeHome
+                                },
                                 shelves = homeShelves,
                                 shelvesLoading = homeShelvesLoading,
                                 podcastShelves = podcastShelves,
@@ -2179,7 +2189,7 @@ fun SquareApp(
                                         )
                                     if (seed != null && viewModel.goesOnFrom(seed.uri)) {
                                         onPlay(listOf(seed), 0, null, false, trendingLabel, 0L)
-                                    } else if (seed == null || !youtube) {
+                                    } else if (seed == null || !youtube || offlineNow) {
                                         onPlay(tracks, index, null, false, trendingLabel, 0L)
                                     } else {
                                         // A song picked from YouTube's shelves plays
@@ -2243,7 +2253,7 @@ fun SquareApp(
                                     rows = listOfNotNull(
                                         dev.lelonio.square.backend.HomeRow(title = episodesTitle, tracks = newEpisodes)
                                             .takeIf { newEpisodes.isNotEmpty() },
-                                    ) + sourceNew.rows,
+                                    ) + sourceNew.rows.onThisPhone(offlineNow, downloadedFiles.keys),
                                     loading = sourceNew.loading,
                                     contentPadding = listPadding,
                                     onPlay = { tracks, index ->
@@ -2727,7 +2737,11 @@ fun SquareApp(
                                         // (a search in it) is a selection.
                                         onPlay(
                                             tracks,
-                                            if (tracks.isEmpty()) 0 else tracks.indices.random(),
+                                            // Offline, one that is here to start with.
+                                            tracks.indices.filter {
+                                                !offlineNow || dev.lelonio.square.data.OnThisPhone
+                                                    .has(tracks[it], downloadedFiles.keys)
+                                            }.randomOrNull() ?: 0,
                                             page.uri,
                                             tracks.size == page.tracks.size,
                                             source,
@@ -4367,26 +4381,13 @@ fun SquareApp(
                     onDismiss = { deletingOffline = null },
                 )
 
-                val outputContext = LocalContext.current
-                TrackSheet(
+                OutputSheet(
                     visible = choosingOutput,
-                    title = stringResource(R.string.output_title),
-                    subtitle = stringResource(R.string.output_alexa_hint),
-                    artworkUrl = null,
+                    device = dev.lelonio.square.ui.player.rememberAudioOutput()
+                        .takeIf { it.key.startsWith("bt:") }?.name,
                     backdrop = overlayBackdrop,
                     onDismiss = { choosingOutput = false },
-                ) {
-                    TrackSheetAction(stringResource(R.string.output_choose), PhosphorIcons.Regular.SpeakerHigh) {
-                        choosingOutput = false
-                        if (!dev.lelonio.square.playback.OutputSwitcher.choose(outputContext)) {
-                            dev.lelonio.square.playback.OutputSwitcher.pair(outputContext)
-                        }
-                    }
-                    TrackSheetAction(stringResource(R.string.output_pair), PhosphorIcons.Regular.Bluetooth) {
-                        choosingOutput = false
-                        dev.lelonio.square.playback.OutputSwitcher.pair(outputContext)
-                    }
-                }
+                )
 
                 dev.lelonio.square.ui.components.ConfirmDialog(
                     target = unkeeping,
@@ -5528,5 +5529,67 @@ private fun BoxScope.OfflineListSheets(
             onDismiss = { onNaming(null) },
             placeholder = stringResource(R.string.offline_name_hint),
         )
+    }
+}
+
+/**
+ * A page's shelves with no connection: the songs that are on the phone, and no
+ * shelf for what would have to be fetched to be opened.
+ */
+private fun List<dev.lelonio.square.backend.HomeRow>.onThisPhone(
+    offline: Boolean,
+    downloaded: Set<String>,
+): List<dev.lelonio.square.backend.HomeRow> = if (!offline) this else mapNotNull { row ->
+    val here = dev.lelonio.square.data.OnThisPhone.reachable(row.tracks, true, downloaded)
+    if (here.isEmpty()) null else row.copy(tracks = here, items = emptyList())
+}
+
+/**
+ * Where the music is playing, and how to move it.
+ *
+ * With a Bluetooth [device] connected it says which one. Disconnecting it is
+ * the phone's to do: Android gives no app but its own settings the means, so
+ * those rows open the Bluetooth page and say what to tap there.
+ */
+@Composable
+internal fun BoxScope.OutputSheet(
+    visible: Boolean,
+    device: String?,
+    backdrop: Backdrop,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    fun bluetooth(hint: String?) {
+        onDismiss()
+        if (hint != null) android.widget.Toast.makeText(context, hint, android.widget.Toast.LENGTH_LONG).show()
+        dev.lelonio.square.playback.OutputSwitcher.pair(context)
+    }
+    TrackSheet(
+        visible = visible,
+        title = if (device != null) stringResource(R.string.output_connected_to, device)
+        else stringResource(R.string.output_title),
+        subtitle = stringResource(if (device != null) R.string.output_connected_note else R.string.output_alexa_hint),
+        artworkUrl = null,
+        backdrop = backdrop,
+        onDismiss = onDismiss,
+    ) {
+        TrackSheetAction(stringResource(R.string.output_choose), PhosphorIcons.Regular.SpeakerHigh) {
+            onDismiss()
+            if (!dev.lelonio.square.playback.OutputSwitcher.choose(context)) {
+                dev.lelonio.square.playback.OutputSwitcher.pair(context)
+            }
+        }
+        TrackSheetAction(
+            stringResource(if (device != null) R.string.output_pair_other else R.string.output_pair),
+            PhosphorIcons.Regular.Bluetooth,
+        ) { bluetooth(null) }
+        if (device != null) {
+            val hint = stringResource(R.string.output_disconnect_hint, device)
+            TrackSheetAction(
+                stringResource(R.string.output_disconnect, device),
+                PhosphorIcons.Regular.X,
+                destructive = true,
+            ) { bluetooth(hint) }
+        }
     }
 }

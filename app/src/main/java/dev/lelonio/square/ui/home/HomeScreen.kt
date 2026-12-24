@@ -231,6 +231,7 @@ fun HomeScreen(
             onLoadMore = onLoadMoreYouTube,
             signedIn = youtubeSignedIn,
             onSignIn = onYouTubeSignIn,
+            onRetryOnline = onRetryOnline,
         )
         return
     }
@@ -1654,7 +1655,9 @@ private fun YouTubeHome(
     onLoadMore: () -> Unit,
     signedIn: Boolean,
     onSignIn: () -> Unit,
+    onRetryOnline: (suspend () -> Boolean)? = null,
 ) {
+    val offline by dev.lelonio.square.playback.OfflineMode.active.collectAsStateWithLifecycle()
     val empty = home.rows.isEmpty() && recent.isEmpty()
     if (empty) {
         Box(Modifier.fillMaxSize()) {
@@ -1665,7 +1668,7 @@ private fun YouTubeHome(
                     AppGlyph(64.dp)
                     SquareWordmark(height = 28.dp)
                     Text(
-                        stringResource(R.string.youtube_home_empty),
+                        stringResource(if (offline) R.string.offline_home_empty else R.string.youtube_home_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = InkDim,
                         textAlign = TextAlign.Center,
@@ -1750,6 +1753,12 @@ private fun YouTubeHome(
             }
         }
 
+        if (offline) {
+            item(key = "offline") {
+                dev.lelonio.square.ui.components.OfflineNotice(onRetry = onRetryOnline)
+            }
+        }
+
         // First: what the listener has been playing is what they most often
         // come back for.
         if (recent.isNotEmpty()) {
@@ -1775,7 +1784,7 @@ private fun YouTubeHome(
         }
 
         // Signed out, this is the country's home rather than the listener's.
-        if (!signedIn) {
+        if (!signedIn && !offline) {
             item(key = "sign-in") {
                 dev.lelonio.square.ui.components.SignInHint(
                     onSignIn = onSignIn,

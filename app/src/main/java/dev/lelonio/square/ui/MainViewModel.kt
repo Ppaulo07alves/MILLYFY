@@ -962,6 +962,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // page and none of Spotify's.
                     refresh(restart = true).join()
                     if (!offline) {
+                        // Asked for once as the app opens: opened with no
+                        // connection, the page stayed empty after it came back.
+                        if (_youtubeHome.value.rows.isEmpty()) {
+                            youtubeHomeJob?.cancel()
+                            youtubeHomeJob = null
+                            loadYouTubeHome(force = true)
+                        }
                         loadFeed()
                         loadHomeShelves()
                         loadFriends()
@@ -2549,14 +2556,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val recent: StateFlow<List<CatalogTrack>> =
-        combine(container.recentStore.tracks, container.preferences.backend) { tracks, _ ->
+        combine(
+            container.recentStore.tracks,
+            container.preferences.backend,
+            dev.lelonio.square.playback.OfflineMode.active,
+            container.downloads.files,
+        ) { tracks, _, offline, files ->
             // A nameless row is one that was recorded before the session had
             // finished describing the track; see the history effect in
             // SquareApp. (From HectorZL's #19.)
-            tracks.filter { it.name.isNotBlank() && container.activeBackend.owns(it.uri) }
+            // Offline, only the ones on the phone; back online, all of them,
+            // whichever way they were played.
+            dev.lelonio.square.data.OnThisPhone.reachable(tracks, offline, files.keys)
+                .filter { it.name.isNotBlank() && container.activeBackend.owns(it.uri) }
+                .take(RECENT_SHOWN)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Called when a track starts, to keep the home page's history current. */
     /**
      * Whether a song played alone goes on into more of its singer and its kind
      * by itself; see PlaybackService.maybeContinueYouTube.
@@ -3799,6 +3814,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun retryOnline(): Boolean {
         container.downloadSettings.setOfflineMode(false)
+        if (container.activeBackend.id != BackendId.SPOTIFY) {
+            // No session to rebuild: a network is all this source needs, and
+            // the engine asked below knows only about Spotify's.
+            val gone = dev.lelonio.square.playback.NetworkWatch.gone
+            dev.lelonio.square.playback.OfflineMode.setSlow(false)
+            dev.lelonio.square.playback.OfflineMode.setNoSession(gone)
+            return !gone
+        }
         withContext(Dispatchers.IO) {
             runCatching { NativeBridge.setOfflineOnly(false) }
             runCatching { NativeBridge.reconnect() }
@@ -8018,6 +8041,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         /** And how long before it is asked again when it did not come. */
         const val LIBRARY_RETRY_MS = 30_000L
         const val POLL_INTERVAL_MS = 250L
+
+        /** How many songs "Listen again" shows. */
+        const val RECENT_SHOWN = 20
 
         /** Each track is its own access-point round trip. */
         /** Tracks resolved per access-point round trip; see loadContextInto. */

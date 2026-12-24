@@ -61,6 +61,10 @@ class RecentStore(context: Context) {
     private companion object {
         const val FILE_NAME = "square_recent"
         const val KEY_TRACKS = "tracks"
-        const val LIMIT = 20
+        /**
+         * More than the page shows: offline it draws only the downloaded ones
+         * among these, and out of twenty there were often none.
+         */
+        const val LIMIT = 100
     }
 }

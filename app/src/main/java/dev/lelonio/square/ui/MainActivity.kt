@@ -489,13 +489,12 @@ class MainActivity : ComponentActivity() {
         // like the download had failed rather than like the song after it was
         // never here. Files on the phone play in every mode; they were never
         // coming over the network.
-        val reachable = if (!dev.lelonio.square.playback.OfflineMode.active.value) {
-            tracks
-        } else {
-            val here = (application as dev.lelonio.square.SquareApplication)
-                .downloads.files.value
-            tracks.filter { it.uri.startsWith("local:") || it.localFile != null || it.uri in here }
-        }
+        val offline = dev.lelonio.square.playback.OfflineMode.active.value
+        val reachable = dev.lelonio.square.data.OnThisPhone.reachable(
+            tracks,
+            offline,
+            (application as dev.lelonio.square.SquareApplication).downloads.files.value.keys,
+        )
 
         // One player plays a queue: Spotify's engine or the phone's own files,
         // not both. A Spotify playlist's local entries are Spotify's to play —
@@ -507,13 +506,20 @@ class MainActivity : ComponentActivity() {
         val playable = reachable.filter {
             local.isLocal(it.uri) == tappedLocal && (!local.isSpotifyLocal(it.uri) || it.localFile != null)
         }
-        if (playable.isEmpty()) return
 
         // The song that was tapped keeps its place, wherever the filtering left
-        // it; falling back to the top rather than to whatever now sits at the
-        // old index, which would be a different song entirely.
-        val wanted = tracks.getOrNull(index)?.uri
-        val start = playable.indexOfFirst { it.uri == wanted }.coerceAtLeast(0)
+        // it. One that is not here says so, rather than another playing.
+        val start = dev.lelonio.square.data.OnThisPhone.startOf(tracks, index, playable)
+        if (start == null) {
+            if (offline && tracks.isNotEmpty()) {
+                android.widget.Toast.makeText(
+                    this,
+                    dev.lelonio.square.R.string.offline_not_downloaded,
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+            return
+        }
 
         // Another device playing the account: the song goes there, as in
         // Spotify's own apps, rather than starting here and taking the music

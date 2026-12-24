@@ -462,13 +462,20 @@ class MediaBrowseTree(
         // Local, so it answers even with no engine and no network — which is the
         // state the car is in for the first few seconds after it connects.
         parentId == ID_RECENT ->
-            app.recentStore.tracks.value.map { playable(ID_RECENT, it) }
+            recentHere().map { playable(ID_RECENT, it) }
 
         parentId.startsWith("spotify:") ->
             tracksOf(parentId).map { playable(parentId, it) }
 
         else -> emptyList()
     }
+
+    /** The songs played lately; offline, the ones that can be played again. */
+    private fun recentHere(): List<CatalogTrack> = dev.lelonio.square.data.OnThisPhone.reachable(
+        app.recentStore.tracks.value,
+        OfflineMode.active.value,
+        app.downloads.files.value.keys,
+    )
 
     /**
      * The tracks of a node, resolved once.
@@ -478,7 +485,7 @@ class MediaBrowseTree(
      * thousand of them while driving.
      */
     private suspend fun tracksOf(parentId: String): List<CatalogTrack> {
-        if (parentId == ID_RECENT) return app.recentStore.tracks.value
+        if (parentId == ID_RECENT) return recentHere()
         trackCache[parentId]?.let { return it }
         if (!engineReady()) return emptyList()
 

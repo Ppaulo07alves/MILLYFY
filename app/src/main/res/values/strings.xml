@@ -907,4 +907,11 @@
     <string name="background_restricted_text">Battery use for this app is set to Restricted, so the music stops when you leave the app or turn the screen off.\n\nOpen the settings, tap Battery and choose Unrestricted.</string>
     <string name="background_restricted_open">Open settings</string>
     <string name="background_restricted_later">Not now</string>
+    <string name="offline_not_downloaded">This song is not downloaded. It needs a connection.</string>
+    <string name="offline_home_empty">You are offline. Your downloaded songs are in the library.</string>
+    <string name="output_connected_to">Playing on %1$s</string>
+    <string name="output_connected_note">Connected over Bluetooth</string>
+    <string name="output_pair_other">Connect another device</string>
+    <string name="output_disconnect">Disconnect %1$s</string>
+    <string name="output_disconnect_hint">Tap %1$s, or the gear beside it, to disconnect or forget it.</string>
 </resources>

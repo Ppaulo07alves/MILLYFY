@@ -828,4 +828,11 @@
     <string name="background_restricted_text">O uso da bateria deste app está como Restrito. Por isso a música para quando você sai do app ou apaga a tela.\n\nAbra os ajustes, toque em Bateria e escolha Sem restrições.</string>
     <string name="background_restricted_open">Abrir ajustes</string>
     <string name="background_restricted_later">Agora não</string>
+    <string name="offline_not_downloaded">Esta música não está baixada. Ela precisa de internet.</string>
+    <string name="offline_home_empty">Você está sem internet. Suas músicas baixadas estão na Biblioteca.</string>
+    <string name="output_connected_to">Tocando em %1$s</string>
+    <string name="output_connected_note">Conectado por Bluetooth</string>
+    <string name="output_pair_other">Conectar em outro aparelho</string>
+    <string name="output_disconnect">Desconectar %1$s</string>
+    <string name="output_disconnect_hint">Toque em %1$s, ou na engrenagem ao lado, para desconectar ou esquecer.</string>
 </resources>
