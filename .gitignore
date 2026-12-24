@@ -34,3 +34,6 @@ keystore.properties
 *.har.txt
 
 .kotlin/
+ios/*.xcodeproj/
+ios/MillyFy/Info.plist
+ios/build/

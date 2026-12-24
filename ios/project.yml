@@ -1,0 +1,34 @@
+name: MillyFy
+options:
+  bundleIdPrefix: com.millyfy
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  MillyFy:
+    type: application
+    platform: iOS
+    sources: [MillyFy]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.millyfy.ios
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: MillyFy/Info.plist
+      properties:
+        CFBundleDisplayName: MillyFy
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDevelopmentRegion: pt-BR
+        CFBundleLocalizations: [pt-BR]
+        UIBackgroundModes: [audio]
+        UILaunchScreen:
+          UIColorName: Fundo
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
