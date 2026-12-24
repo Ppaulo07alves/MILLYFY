@@ -154,6 +154,10 @@ import com.adamglin.phosphoricons.regular.Devices
 import com.adamglin.phosphoricons.regular.Heart
 import com.adamglin.phosphoricons.regular.Check
 import com.adamglin.phosphoricons.regular.Plus
+import com.adamglin.phosphoricons.regular.SpeakerHigh
+import com.adamglin.phosphoricons.regular.BluetoothConnected
+import com.adamglin.phosphoricons.regular.DownloadSimple
+import com.adamglin.phosphoricons.fill.CheckCircle
 import com.adamglin.phosphoricons.regular.Broadcast
 import com.adamglin.phosphoricons.regular.YoutubeLogo
 import com.adamglin.phosphoricons.regular.Repeat
@@ -498,6 +502,12 @@ fun PlayerScreen(
     connectAvailable: Boolean = true,
     /** Whether the sound is coming out of another of the account's devices. */
     onAnotherDevice: Boolean = false,
+    /** How far the song playing is from being on the phone. */
+    downloadState: dev.lelonio.square.data.DownloadState = dev.lelonio.square.data.DownloadState.None,
+    /** Keeps the song playing on the phone; null where it cannot be kept. */
+    onDownload: (() -> Unit)? = null,
+    /** Sends the sound to a speaker; null where the source has its own way (Connect). */
+    onChooseOutput: (() -> Unit)? = null,
 ) {
     var panel by remember { mutableStateOf(PlayerPanel.NONE) }
     val closeDevices by rememberUpdatedState(onCloseDevices)
@@ -1862,6 +1872,35 @@ fun PlayerScreen(
                                 )
                             }
                         }
+                        // The two things to do with the song playing: keep it on
+                        // the phone, and send it to a speaker.
+                        if (onDownload != null && !panelOpen && !sideways) {
+                            PlayerPill(
+                                icon = when (downloadState) {
+                                    dev.lelonio.square.data.DownloadState.Done -> PhosphorIcons.Fill.CheckCircle
+                                    else -> PhosphorIcons.Regular.DownloadSimple
+                                },
+                                label = when (downloadState) {
+                                    dev.lelonio.square.data.DownloadState.Done -> stringResource(R.string.player_downloaded)
+                                    dev.lelonio.square.data.DownloadState.Queued -> stringResource(R.string.player_download_queued)
+                                    is dev.lelonio.square.data.DownloadState.Running ->
+                                        "${(downloadState.progress * 100).toInt()}%"
+                                    else -> stringResource(R.string.download)
+                                },
+                                backdrop = upperBackdrop,
+                                onClick = onDownload,
+                            )
+                        }
+                        if (onChooseOutput != null && !panelOpen && !sideways) {
+                            val output = rememberAudioOutput()
+                            PlayerPill(
+                                icon = if (output.key.startsWith("bt:")) PhosphorIcons.Regular.BluetoothConnected
+                                else PhosphorIcons.Regular.SpeakerHigh,
+                                label = output.name ?: stringResource(R.string.player_speaker),
+                                backdrop = upperBackdrop,
+                                onClick = onChooseOutput,
+                            )
+                        }
                         // What Soloist streams the song as, and the button that
                         // picks it. In the video button's place, the row being
                         // centred, and beside it when the song has a video too.
@@ -2519,6 +2558,26 @@ fun VideoSurface(player: Player, attachKey: Any? = null, modifier: Modifier = Mo
         onDispose { player.clearVideoSurfaceView(surface) }
     }
     androidx.compose.ui.viewinterop.AndroidView(factory = { surface }, modifier = modifier)
+}
+
+/** A labelled button of the row over the title. */
+@Composable
+private fun PlayerPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    backdrop: Backdrop,
+    onClick: () -> Unit,
+) {
+    LiquidButton(onClick = onClick, backdrop = backdrop, contentHeight = 40.dp, contentPadding = 16.dp) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 150.dp),
+        )
+    }
 }
 
 @Composable

@@ -41,7 +41,7 @@ class PcmMixer {
 
     private val lock = Object()
     private val channels = mutableListOf<MixerChannel>()
-    private val track: AudioTrack
+    @Volatile private var track: AudioTrack
     private val thread: Thread
     @Volatile private var running = true
 
@@ -64,11 +64,19 @@ class PcmMixer {
         Thread(r, "SquareMixerAlign").apply { isDaemon = true }
     }
 
-    init {
+    /** The room's send as last asked for, put on a track built again; see [rebuild]. */
+    @Volatile private var auxEffect: Int? = null
+    @Volatile private var auxLevel: Float? = null
+
+    /** Frames written before the track in use was built; its own count starts at zero. */
+    private var headBase = 0L
+
+    /** [session] keeps a track built again under the effects that were on the old one. */
+    private fun build(session: Int?): AudioTrack {
         val minBuffer = AudioTrack.getMinBufferSize(
             RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT,
         )
-        track = AudioTrack.Builder()
+        return AudioTrack.Builder()
             .setAudioAttributes(
                 android.media.AudioAttributes.Builder()
                     .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
@@ -86,7 +94,47 @@ class PcmMixer {
             // Short: a fade is applied as the audio is mixed, so the track's
             // buffer is how late every volume change is heard.
             .setBufferSizeInBytes(max(minBuffer, TRACK_BUFFER_FRAMES * 2 * 4))
+            .apply { if (session != null) setSessionId(session) }
             .build()
+    }
+
+    /**
+     * A new track in place of one the system took away.
+     *
+     * Android drops an app's output when its audio service restarts or the
+     * sound moves to another device, and from then on every write is refused.
+     * The one track here used to be kept for ever, so the player went on
+     * "playing" with nothing coming out until the app was closed.
+     */
+    private fun rebuild(why: Int) {
+        android.util.Log.w(TAG, "output lost ($why), building it again")
+        val old = track
+        val session = old.audioSessionId
+        runCatching { old.release() }
+        while (running) {
+            val made = runCatching { build(session) }.recoverCatching { build(null) }.getOrNull()
+            if (made != null && made.state == AudioTrack.STATE_INITIALIZED) {
+                synchronized(clockLock) {
+                    headBase = framesWritten
+                    headFrames = framesWritten
+                    headNanos = System.nanoTime()
+                    headAdvancing = false
+                    lastRawHead = 0
+                    headWraps = 0
+                }
+                track = made
+                auxEffect?.let { id -> runCatching { made.attachAuxEffect(id) } }
+                auxLevel?.let { level -> runCatching { made.setAuxEffectSendLevel(level) } }
+                runCatching { made.play() }
+                return
+            }
+            runCatching { made?.release() }
+            Thread.sleep(REBUILD_WAIT_MS)
+        }
+    }
+
+    init {
+        track = build(null)
         thread = Thread(::loop, "SquareMixer").apply {
             isDaemon = true
             start()
@@ -116,11 +164,13 @@ class PcmMixer {
      * slider did nothing to a YouTube song.
      */
     internal fun attachAuxEffect(effectId: Int) {
+        auxEffect = effectId
         runCatching { track.attachAuxEffect(effectId) }
             .onFailure { android.util.Log.w(TAG, "reverb not attached: ${it.message}") }
     }
 
     internal fun setAuxEffectSendLevel(level: Float) {
+        auxLevel = level
         runCatching { track.setAuxEffectSendLevel(level) }
     }
 
@@ -216,7 +266,9 @@ class PcmMixer {
                 active = channels.filter { it.playing }
             }
             if (!running) break
-            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
+            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                runCatching { track.play() }.onFailure { rebuild(AudioTrack.ERROR_INVALID_OPERATION) }
+            }
             block.fill(0f)
             runHandover()
             for (channel in active) {
@@ -226,7 +278,10 @@ class PcmMixer {
             var offset = 0
             while (offset < block.size && running) {
                 val wrote = track.write(block, offset, block.size - offset, AudioTrack.WRITE_BLOCKING)
-                if (wrote < 0) break
+                if (wrote < 0) {
+                    rebuild(wrote)
+                    continue
+                }
                 offset += wrote
             }
             framesWritten += BLOCK_FRAMES
@@ -248,10 +303,10 @@ class PcmMixer {
             val moved = raw != lastRawHead
             lastRawHead = raw
             if (stamped && advancing) {
-                headFrames = timestamp.framePosition
+                headFrames = headBase + timestamp.framePosition
                 headNanos = timestamp.nanoTime
             } else if (moved || !advancing || !headAdvancing) {
-                headFrames = (headWraps shl 32) + raw
+                headFrames = headBase + (headWraps shl 32) + raw
                 headNanos = now
             }
             headAdvancing = advancing
@@ -342,6 +397,7 @@ class PcmMixer {
         /** Held past the skip fade, so the fade never runs dry before it ends. */
         private const val LIVE_MARGIN_MS = 150
         private const val BLOCK_FRAMES = 480
+        private const val REBUILD_WAIT_MS = 300L
         private const val TRACK_BUFFER_FRAMES = 3_840
         private const val MAX_EXTRAPOLATION_NS = 100_000_000L
         /** A timestamp older than this is from before a pause, not a reading. */

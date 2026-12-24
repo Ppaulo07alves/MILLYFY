@@ -63,6 +63,10 @@ object YouTubePlayerFactory {
             .setMediaSourceFactory(VideoAwareSourceFactory(DefaultMediaSourceFactory(dataSources), dataSources))
             .setLoadControl(loadControl())
             .setHandleAudioBecomingNoisy(true)
+            // The processor and the Wi-Fi held awake while a song plays: the
+            // default holds only the first, and with the screen off the phone
+            // put its Wi-Fi to sleep and the next piece of the song never came.
+            .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
             // Ducks and pauses for whatever else wants the speaker. The Spotify
             // path gets this from its own output; ExoPlayer will not ask for focus
             // at all unless it is told to handle it.

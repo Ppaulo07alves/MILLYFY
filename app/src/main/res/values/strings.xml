@@ -888,4 +888,23 @@
     <string name="web_api_fallback_explainer">MillyFy works with your Spotify sign-in alone. If something does not load, it can also ask Spotify\'s web API, which limits requests per application: register an app of your own in the developer dashboard and paste its client ID here, and that limit is yours alone.</string>
     <string name="based_on">Based on the free app Square, by</string>
     <string name="search_failed">The search did not answer. Check your connection, wait a few seconds and try again.</string>
+    <string name="offline_added">Added to “%1$s”</string>
+    <string name="offline_download_into">Download to a playlist</string>
+    <string name="offline_choose_list">Download to which playlist?</string>
+    <string name="offline_new_list">New playlist…</string>
+    <string name="offline_list">Offline playlist</string>
+    <string name="offline_name_hint">Gospel, country, workout…</string>
+    <string name="offline_remove_from_list">Remove from this playlist</string>
+    <string name="offline_delete_message">Delete “%1$s” and the songs only it keeps on this phone?</string>
+    <string name="player_downloaded">Downloaded</string>
+    <string name="player_download_queued">Waiting</string>
+    <string name="player_speaker">Speaker</string>
+    <string name="output_title">Play on a speaker</string>
+    <string name="output_choose">Choose where it plays</string>
+    <string name="output_pair">Connect via Bluetooth</string>
+    <string name="output_alexa_hint">For Alexa, say “Alexa, connect Bluetooth” next to it, then pick the Echo in the phone\'s Bluetooth.</string>
+    <string name="background_restricted_title">Your phone will stop the music</string>
+    <string name="background_restricted_text">Battery use for this app is set to Restricted, so the music stops when you leave the app or turn the screen off.\n\nOpen the settings, tap Battery and choose Unrestricted.</string>
+    <string name="background_restricted_open">Open settings</string>
+    <string name="background_restricted_later">Not now</string>
 </resources>

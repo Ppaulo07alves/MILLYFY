@@ -16,6 +16,7 @@ import dev.lelonio.square.data.SavedPlayback
 import dev.lelonio.square.nativecore.NativeBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.Dispatchers
@@ -177,7 +178,10 @@ class PlaybackService : MediaLibraryService() {
             planEngineChange()
         }
 
-        override fun onIsPlayingChanged(isPlaying: Boolean) = planEngineChange()
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) maybeTriggerAutoplay(player.currentMediaItem)
+            planEngineChange()
+        }
 
         override fun onPositionDiscontinuity(
             oldPosition: androidx.media3.common.Player.PositionInfo,
@@ -356,6 +360,10 @@ class PlaybackService : MediaLibraryService() {
 
         val current = (if (video) null else mediaItem) ?: player.currentMediaItem ?: return
         val currentUri = current.mediaId
+        if (dev.lelonio.square.backend.youtube.YouTubeBackend.isSong(currentUri)) {
+            maybeContinueYouTube()
+            return
+        }
         if (!currentUri.startsWith("spotify:track:")) return
 
         val currentIdx = player.currentMediaItemIndex
@@ -413,6 +421,138 @@ class PlaybackService : MediaLibraryService() {
                 autoplayInFlight = false
             }
         }
+    }
+
+    private var smartQueueJob: Job? = null
+
+    /**
+     * Keeps a YouTube queue going: more of the singer the listener chose, then
+     * songs of the same category; see SmartQueue.
+     *
+     * Asked for when two songs are left, and only while music is wanted: a
+     * queue put back paused at startup is no reason to use the network.
+     */
+    private fun maybeContinueYouTube() {
+        if (smartQueueJob?.isActive == true) return
+        if (!player.playWhenReady || OfflineMode.active.value || playerKind == PlayerKind.VIDEO) return
+        if (leftToPlay(player) > 2) return
+        val target = player
+        smartQueueJob = scope.launch {
+            repeat(SMART_QUEUE_TRIES) { attempt ->
+                val added = runCatching { continueYouTube(target) }
+                    .onFailure {
+                        if (it is kotlinx.coroutines.CancellationException) throw it
+                        android.util.Log.w(TAG, "smart queue: nothing fetched", it)
+                    }
+                    .getOrDefault(false)
+                if (added) return@launch
+                delay(SMART_QUEUE_RETRY_MS * (attempt + 1))
+                if (target !== player || !player.playWhenReady || OfflineMode.active.value) return@launch
+            }
+        }
+    }
+
+    /** How many songs come after this one, in the order they play: shuffled, that is not the list's. */
+    private fun leftToPlay(player: androidx.media3.common.Player): Int {
+        val timeline = player.currentTimeline
+        var at = player.currentMediaItemIndex
+        var left = 0
+        while (left <= 2 && at in 0 until timeline.windowCount) {
+            at = timeline.getNextWindowIndex(at, androidx.media3.common.Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+            if (at == androidx.media3.common.C.INDEX_UNSET) break
+            left++
+        }
+        return left
+    }
+
+    /** One round of [maybeContinueYouTube]; true when there is nothing left to do. */
+    private suspend fun continueYouTube(target: androidx.media3.common.Player): Boolean {
+        fun queue() = (0 until target.mediaItemCount).map(target::getMediaItemAt)
+        fun chosen(item: androidx.media3.common.MediaItem) =
+            item.mediaMetadata.extras?.getBoolean(EXTRA_SMART_QUEUE) != true
+        val items = queue()
+        val at = target.currentMediaItemIndex
+        if (at !in items.indices) return true
+        // The last song the listener chose, up to what is to come: what was
+        // added here follows from it, and not from each other, so a sertanejo
+        // queue does not wander off a song at a time.
+        val anchorAt = items.indices.lastOrNull { chosen(items[it]) } ?: at
+        val anchor = trackOf(items[anchorAt])
+        val youtube = container.youtubeBackend
+
+        val (byArtist, related) = kotlinx.coroutines.coroutineScope {
+            val own = async { runCatching { youtube.songsOfArtist(anchor) }.getOrDefault(emptyList()) }
+            val radio = async { runCatching { youtube.radio(anchor.uri) }.getOrDefault(emptyList()) }
+            own.await() to radio.await()
+        }
+        fun pick(related: List<CatalogTrack>): List<CatalogTrack> {
+            val now = queue()
+            return SmartQueue.next(
+                anchor = anchor,
+                sinceAnchor = now.drop(anchorAt + 1).map(::trackOf),
+                queued = now.map(::trackOf),
+                byArtist = byArtist,
+                related = related,
+            )
+        }
+        var next = pick(related)
+        if (next.size < SMART_QUEUE_ENOUGH) {
+            // The radio of the chosen song has all been played: on from the
+            // last one in the queue, which is of the same kind.
+            val last = trackOf(queue().last())
+            next = pick(related + youtube.radio(last.uri))
+        }
+        // Another queue started while this was being asked for.
+        if (target !== player || target.mediaItemCount <= anchorAt ||
+            target.getMediaItemAt(anchorAt).mediaId != items[anchorAt].mediaId
+        ) return true
+        if (next.isEmpty()) return false
+        android.util.Log.i(TAG, "smart queue: ${next.size} songs after ${anchor.uri}")
+        target.addMediaItems(next.map(::smartItem))
+        return true
+    }
+
+    private fun trackOf(item: androidx.media3.common.MediaItem): CatalogTrack {
+        val metadata = item.mediaMetadata
+        return CatalogTrack(
+            uri = item.mediaId,
+            name = metadata.title?.toString().orEmpty(),
+            artist = metadata.artist?.toString().orEmpty(),
+            artists = creditedArtists(metadata.extras),
+            artistUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_ARTIST_URI),
+            album = metadata.albumTitle?.toString().orEmpty(),
+            albumUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_ALBUM_URI),
+            durationMs = metadata.durationMs ?: 0L,
+            artworkUrl = metadata.artworkUri?.toString(),
+        )
+    }
+
+    private fun smartItem(track: CatalogTrack): androidx.media3.common.MediaItem {
+        val extras = android.os.Bundle().apply {
+            putBoolean(EXTRA_SMART_QUEUE, true)
+            track.artistUri?.let { putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, it) }
+            track.albumUri?.let { putString(dev.lelonio.square.ui.EXTRA_ALBUM_URI, it) }
+            if (track.explicit) putBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT, true)
+            val credited = track.artists.filter { it.uri != null }
+            if (credited.isNotEmpty()) {
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES, ArrayList(credited.map { it.name }))
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS, ArrayList(credited.map { it.uri!! }))
+            }
+        }
+        return androidx.media3.common.MediaItem.Builder()
+            .setMediaId(track.uri)
+            .setUri(track.uri)
+            .setMediaMetadata(
+                androidx.media3.common.MediaMetadata.Builder()
+                    .setTitle(track.name)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
+                    .setDurationMs(track.durationMs.takeIf { it > 0 })
+                    .setArtworkUri(track.artworkUrl?.let(android.net.Uri::parse))
+                    .setExtras(extras)
+                    .build(),
+            )
+            .build()
     }
 
     /** Whatever the active backend plays through. */
@@ -2379,6 +2519,7 @@ class PlaybackService : MediaLibraryService() {
             var sampledPlayer: androidx.media3.common.Player? = null
             var lastSaved = 0L
             var previouslyPlaying = false
+            var lastRecent: String? = null
             val listener = object : androidx.media3.common.Player.Listener {
                 override fun onMediaItemTransition(item: androidx.media3.common.MediaItem?, reason: Int) {
                     sampler.sample(null, false, System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime())?.let { event ->
@@ -2410,11 +2551,19 @@ class PlaybackService : MediaLibraryService() {
                         name = metadata?.title.toString(),
                         artist = metadata?.artist?.toString().orEmpty(),
                         artists = creditedArtists(metadata?.extras),
+                        artistUri = metadata?.extras?.getString(dev.lelonio.square.ui.EXTRA_ARTIST_URI),
                         album = metadata?.albumTitle?.toString().orEmpty(),
                         albumUri = metadata?.extras?.getString(dev.lelonio.square.ui.EXTRA_ALBUM_URI),
                         durationMs = metadata?.durationMs ?: player.duration.coerceAtLeast(0),
                         artworkUrl = metadata?.artworkUri?.toString(),
                     ) else null
+                    // "Listen again" is written from here and not from the
+                    // screen, which hears nothing of what plays with the app
+                    // in the background.
+                    if (track != null && player.isPlaying && track.uri != lastRecent) {
+                        lastRecent = track.uri
+                        launch { container.recentStore.record(track) }
+                    }
                     val tick = android.os.SystemClock.elapsedRealtime()
                     val event = sampler.sample(track, player.isPlaying && !remote, System.currentTimeMillis(), tick)
                     if (event != null && (tick - lastSaved >= 10_000 || previouslyPlaying != player.isPlaying || event.track.uri != track?.uri)) {
@@ -2870,6 +3019,12 @@ class PlaybackService : MediaLibraryService() {
 
         /** Maximum upcoming tracks to buffer in queue for autoplay. */
         private const val AUTOPLAY_QUEUE_CAP = 10
+
+        /** Marks a song added by [continueYouTube] rather than chosen. */
+        private const val EXTRA_SMART_QUEUE = "dev.lelonio.square.SMART_QUEUE"
+        private const val SMART_QUEUE_TRIES = 4
+        private const val SMART_QUEUE_RETRY_MS = 5_000L
+        private const val SMART_QUEUE_ENOUGH = 5
 
         /** How often the position is written back while playing. */
         private const val SAVE_INTERVAL_MS = 10_000L

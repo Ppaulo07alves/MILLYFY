@@ -167,7 +167,7 @@
     <string name="unnamed">Sem nome</string>
     <string name="preset_original">Original</string>
     <!-- Search -->
-    <string name="search_placeholder">Faixas, artistas, álbuns, playlists</string>
+    <string name="search_placeholder">Qual música você quer ouvir?</string>
     <string name="search_prompt">Procure algo para ouvir</string>
     <!-- Settings -->
     <string name="account">Conta</string>
@@ -806,4 +806,26 @@
     <string name="web_api_fallback_explainer">O MillyFy funciona só com o seu login do Spotify. Se algo não carregar, ele também pode consultar a API web do Spotify, que limita as solicitações por aplicativo: registre um app seu no painel de desenvolvedores e cole aqui o client ID dele, e esse limite será só seu.</string>
     <string name="based_on">Baseado no app livre Square, de</string>
     <string name="search_failed">A busca não respondeu. Confira a internet, espere alguns segundos e tente de novo.</string>
+    <string name="offline_added">Adicionada em “%1$s”</string>
+    <string name="offline_download_into">Baixar para uma playlist</string>
+    <string name="offline_choose_list">Baixar para qual playlist?</string>
+    <string name="offline_new_list">Criar nova playlist…</string>
+    <string name="offline_list">Playlist offline</string>
+    <string name="offline_name_hint">Gospel, sertanejo, treino…</string>
+    <string name="offline_remove_from_list">Remover desta playlist</string>
+    <string name="offline_delete_message">Apagar “%1$s” e as músicas que só ela guarda neste celular?</string>
+    <string name="player_downloaded">Baixada</string>
+    <string name="player_download_queued">Na fila</string>
+    <string name="player_speaker">Caixa de som</string>
+    <string name="output_title">Tocar em outra caixa</string>
+    <string name="output_choose">Escolher onde tocar</string>
+    <string name="output_pair">Conectar por Bluetooth</string>
+    <string name="output_alexa_hint">Na Alexa, diga “Alexa, conectar Bluetooth” perto dela e depois escolha o Echo no Bluetooth do celular.</string>
+    <string name="autoplay">Reprodução automática</string>
+    <string name="autoplay_infinite_title">Continuar tocando</string>
+    <string name="autoplay_infinite_summary">Quando a fila acaba, toca mais do mesmo cantor e depois músicas do mesmo estilo</string>
+    <string name="background_restricted_title">O celular vai parar a música</string>
+    <string name="background_restricted_text">O uso da bateria deste app está como Restrito. Por isso a música para quando você sai do app ou apaga a tela.\n\nAbra os ajustes, toque em Bateria e escolha Sem restrições.</string>
+    <string name="background_restricted_open">Abrir ajustes</string>
+    <string name="background_restricted_later">Agora não</string>
 </resources>

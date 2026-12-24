@@ -32,6 +32,7 @@ import dev.lelonio.square.playback.PlaybackService
  */
 @UnstableApi
 private const val ACTION_LISTEN = "dev.lelonio.square.LISTEN_ONLY"
+private const val KEY_ASKED_BACKGROUND = "asked_background"
 private const val ACTION_TOGGLE = "dev.lelonio.square.PIP_TOGGLE"
 
 class MainActivity : ComponentActivity() {
@@ -64,6 +65,83 @@ class MainActivity : ComponentActivity() {
      * time.
      */
     private var link by mutableStateOf<LinkRequest?>(null)
+
+    private val askNotifications = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { askToRunInBackground() }
+
+    /** Said once per opening of the app: it is no use nagging at every song. */
+    private var warnedRestricted = false
+
+    /**
+     * Says so when the phone restricts this app in the background.
+     *
+     * Under that setting ("Restricted", under the app's battery use, which
+     * some phones switch on by themselves) the system takes the playback
+     * service down as soon as the app leaves the screen, whatever it is
+     * playing, and only the listener can lift it: the exemption asked for
+     * below does not.
+     */
+    private fun warnIfRestricted(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) return false
+        val manager = getSystemService(android.app.ActivityManager::class.java) ?: return false
+        if (!manager.isBackgroundRestricted) return false
+        if (warnedRestricted || isFinishing) return true
+        warnedRestricted = true
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(dev.lelonio.square.R.string.background_restricted_title)
+            .setMessage(dev.lelonio.square.R.string.background_restricted_text)
+            .setPositiveButton(dev.lelonio.square.R.string.background_restricted_open) { _, _ ->
+                runCatching {
+                    startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:$packageName"),
+                        ),
+                    )
+                }
+            }
+            .setNegativeButton(dev.lelonio.square.R.string.background_restricted_later, null)
+            .show()
+        return true
+    }
+
+    /**
+     * Asks once, as the first song starts, for the two things that keep it
+     * playing with the app out of sight: the notification with its controls,
+     * and not being put to sleep by the phone's battery saving, which many
+     * makers apply to a music app like to any other.
+     */
+    private fun askToKeepPlaying() {
+        if (warnIfRestricted()) return
+        val asked = getPreferences(MODE_PRIVATE)
+        if (asked.getBoolean(KEY_ASKED_BACKGROUND, false)) return
+        asked.edit().putBoolean(KEY_ASKED_BACKGROUND, true).apply()
+        val notifications = android.Manifest.permission.POST_NOTIFICATIONS
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(notifications) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            askNotifications.launch(notifications)
+        } else {
+            askToRunInBackground()
+        }
+    }
+
+    // Lint warns of the store's rules for this request; no store carries this
+    // app, and playing with the screen off is what it is for.
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun askToRunInBackground() {
+        val power = getSystemService(android.os.PowerManager::class.java) ?: return
+        if (power.isIgnoringBatteryOptimizations(packageName)) return
+        runCatching {
+            startActivity(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:$packageName"),
+                ),
+            )
+        }
+    }
 
     /** The screen's fastest mode while the app is on screen; see the class. */
     private val touchRefreshRate = TouchRefreshRate(this)
@@ -345,6 +423,7 @@ class MainActivity : ComponentActivity() {
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         super.onStart()
+        warnIfRestricted()
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
         future.addListener(
@@ -491,6 +570,7 @@ class MainActivity : ComponentActivity() {
         )
         player.prepare()
         player.play()
+        askToKeepPlaying()
     }
 
     /**

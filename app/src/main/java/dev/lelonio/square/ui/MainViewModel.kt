@@ -2557,9 +2557,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Called when a track starts, to keep the home page's history current. */
-    fun recordPlayed(track: CatalogTrack) = viewModelScope.launch {
-        container.recentStore.record(track)
-    }
+    /**
+     * Whether a song played alone goes on into more of its singer and its kind
+     * by itself; see PlaybackService.maybeContinueYouTube.
+     */
+    fun goesOnFrom(uri: String): Boolean =
+        dev.lelonio.square.backend.youtube.YouTubeBackend.isSong(uri) &&
+            container.preferences.autoplayInfinite.value &&
+            !dev.lelonio.square.playback.OfflineMode.active.value
 
     /**
      * Songs found by searching and played, newest first.
@@ -3086,7 +3091,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 artworkUrl = dev.lelonio.square.ui.components.DOWNLOADS_COVER,
             ),
         ) + dev.lelonio.square.data.PlaylistCovers.apply(
-            playlists.filterNot { it.uri == DownloadStore.SINGLES || it.uri == LocalLibrary.CONTEXT_URI },
+            // The listener's own lists are added where they are drawn, as they
+            // change; see offlineLists.
+            playlists.filterNot {
+                it.uri == DownloadStore.SINGLES || it.uri == LocalLibrary.CONTEXT_URI || DownloadStore.isList(it.uri)
+            },
         )
             .distinctBy { it.uri }
 
@@ -4556,6 +4565,92 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The listener's own lists on this phone, by name; see DownloadStore.LIST_PREFIX. */
+    val offlineLists: StateFlow<List<CatalogPlaylist>> =
+        container.downloads.labels
+            .map { labels ->
+                labels.filterKeys(DownloadStore::isList)
+                    .map { (uri, label) -> CatalogPlaylist(uri = uri, name = label.name, artworkUrl = label.artworkUrl) }
+                    .sortedBy { it.name.lowercase() }
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Which songs each owner keeps, for ticking the lists a song is already in. */
+    val downloadOwnerTracks: StateFlow<Map<String, List<String>>> get() = container.downloads.owners
+
+    /**
+     * Keeps [track] on the phone under the list called [name], made if there is
+     * none by that name; null [track] makes the list alone.
+     */
+    fun downloadInto(name: String, track: CatalogTrack?) {
+        val wanted = name.trim()
+        if (wanted.isEmpty()) return
+        viewModelScope.launch {
+            container.downloads.ensureLoaded()
+            val uri = container.downloads.labels.value.entries
+                .firstOrNull { DownloadStore.isList(it.key) && it.value.name.equals(wanted, ignoreCase = true) }
+                ?.key ?: (DownloadStore.LIST_PREFIX + java.util.UUID.randomUUID())
+            container.downloads.addToList(uri, wanted, track)
+            if (track == null) return@launch
+            if (!container.downloads.isDownloaded(track.uri)) startRequestedDownloads()
+            android.widget.Toast.makeText(
+                getApplication(),
+                string(R.string.offline_added, wanted),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun removeFromOfflineList(listUri: String, trackUri: String) {
+        viewModelScope.launch {
+            container.downloads.removeFromList(listUri, trackUri)
+            if (!container.downloads.isWanted(trackUri)) {
+                runCatching { dev.lelonio.square.download.YouTubeDownloads.stop(trackUri) }
+            }
+            sweepOrphans()
+        }
+    }
+
+    fun renameOfflineList(listUri: String, name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch { container.downloads.renameList(listUri, name.trim()) }
+    }
+
+    fun deleteOfflineList(listUri: String) {
+        viewModelScope.launch {
+            val held = container.downloads.owners.value[listUri].orEmpty()
+            container.downloads.removeOwner(listUri)
+            held.filterNot(container.downloads::isWanted).forEach {
+                runCatching { dev.lelonio.square.download.YouTubeDownloads.stop(it) }
+            }
+            sweepOrphans()
+        }
+    }
+
+    /** One of those lists, kept in step while it is on screen. */
+    private fun openOfflineList(playlist: CatalogPlaylist) {
+        playlistJob?.cancel()
+        fun page(): PlaylistState {
+            val label = container.downloads.labelOf(playlist.uri)
+            return PlaylistState(
+                uri = playlist.uri,
+                name = label?.name ?: playlist.name,
+                artworkUrl = label?.artworkUrl,
+                kind = DetailKind.PLAYLIST,
+                mine = false,
+                tracks = container.downloads.owners.value[playlist.uri].orEmpty()
+                    .mapNotNull(container.downloads::trackOf),
+            )
+        }
+        publishPlaylist(page())
+        playlistJob = viewModelScope.launch {
+            container.downloads.ensureLoaded()
+            combine(container.downloads.owners, container.downloads.labels) { owners, labels ->
+                owners[playlist.uri] to labels[playlist.uri]
+            }.distinctUntilChanged().collect { publishPlaylist(page()) }
+        }
+    }
+
     /** Everything, gone. The files first, then what pointed at them. */
     /**
      * Deletes the files nothing wants any more.
@@ -4892,6 +4987,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // The shelf of downloaded songs contains all songs downloaded to the phone.
         if (playlist.uri == DownloadStore.SINGLES) {
             openDownloadedTracks(playlist)
+            return
+        }
+
+        // A list made on this phone is nowhere else to be read from.
+        if (DownloadStore.isList(playlist.uri)) {
+            openOfflineList(playlist)
             return
         }
 

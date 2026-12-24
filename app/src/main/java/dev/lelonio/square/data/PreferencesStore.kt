@@ -439,7 +439,7 @@ class PreferencesStore(context: Context) {
         prefs.edit().putBoolean(KEY_SPONSOR_BLOCK, value).apply()
     }
 
-    private val _autoplayInfinite = MutableStateFlow(prefs.getBoolean(KEY_AUTOPLAY_INFINITE, false))
+    private val _autoplayInfinite = MutableStateFlow(prefs.getBoolean(KEY_AUTOPLAY_INFINITE, true))
 
     /** Whether playback automatically appends similar tracks when reaching queue end. */
     val autoplayInfinite: StateFlow<Boolean> = _autoplayInfinite.asStateFlow()

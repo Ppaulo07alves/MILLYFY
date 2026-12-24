@@ -16,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -63,10 +64,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.isSpecified
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import com.adamglin.phosphoricons.fill.XCircle
@@ -145,6 +142,9 @@ import dev.lelonio.square.ui.library.openLink
 import com.adamglin.phosphoricons.regular.Download
 import com.adamglin.phosphoricons.regular.LinkSimple
 import com.adamglin.phosphoricons.regular.PencilSimple
+import com.adamglin.phosphoricons.regular.Bluetooth
+import com.adamglin.phosphoricons.regular.SpeakerHigh
+import com.adamglin.phosphoricons.fill.CheckCircle
 import com.adamglin.phosphoricons.regular.PushPin
 import com.adamglin.phosphoricons.regular.ArrowsDownUp
 import com.adamglin.phosphoricons.regular.CloudArrowUp
@@ -219,6 +219,9 @@ private data class NamingRequest(
     /** For a new one: which of Spotify's kinds; see CreateKind. */
     val kind: dev.lelonio.square.ui.library.CreateKind = dev.lelonio.square.ui.library.CreateKind.PLAYLIST,
 )
+
+/** A list on this phone being named: a new one for [track], or [renaming] an old one. */
+private data class OfflineNaming(val track: CatalogTrack? = null, val renaming: CatalogPlaylist? = null)
 
 /** Hands [text] to the share sheet. */
 private fun shareText(context: android.content.Context, text: String) {
@@ -388,7 +391,7 @@ private fun solidBarFilm(): Color? {
 }
 
 private fun dev.lelonio.square.ui.glass.GlassEffectConfig.readable(film: Color?) =
-    if (film == null) this else copy(surfaceTintColor = film, surfaceOpacity = 0.96f)
+    if (film == null) this else copy(surfaceTintColor = film, surfaceOpacity = 1f)
 
 /** Roughly what the search circle takes: the row's height, which is its own. */
 private val SearchCircle = 58.dp
@@ -1085,6 +1088,14 @@ fun SquareApp(
     // Open when a name is being asked for; the playlist is null when the name is
     // for one that does not exist yet.
     var naming by remember { mutableStateOf<NamingRequest?>(null) }
+    /** The song being put in a list on this phone; see DownloadIntoSheet. */
+    var keeping by remember { mutableStateOf<CatalogTrack?>(null) }
+    /** A list on this phone being named: its song, or none for an empty one. */
+    var namingOffline by remember { mutableStateOf<OfflineNaming?>(null) }
+    /** The list on this phone whose menu is open, and the one about to go. */
+    var offlineMenu by remember { mutableStateOf<CatalogPlaylist?>(null) }
+    var deletingOffline by remember { mutableStateOf<CatalogPlaylist?>(null) }
+    var choosingOutput by remember { mutableStateOf(false) }
 
     // Once, on the first composition that has a usable Web API session. The
     // ViewModel keeps what it fetched, so navigating away and back does not
@@ -1241,6 +1252,8 @@ fun SquareApp(
     val downloadedFiles by viewModel.downloadedFiles.collectAsStateWithLifecycle()
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val downloadSingles by viewModel.downloadSingles.collectAsStateWithLifecycle()
+    val offlineLists by viewModel.offlineLists.collectAsStateWithLifecycle()
+    val downloadOwnerTracks by viewModel.downloadOwnerTracks.collectAsStateWithLifecycle()
     // Whether only what is on the phone can be played. Read once here: half the
     // screens ask, and every one of them asks the same question.
     val offlineNow by dev.lelonio.square.playback.OfflineMode.active
@@ -1366,30 +1379,6 @@ fun SquareApp(
     }
     val density = LocalDensity.current
 
-    // Recorded here rather than at the tap: this fires for auto-advance and for
-    // controls outside the app too, so the history matches what was actually
-    // heard instead of only what was tapped.
-    // Keyed on the metadata as well as the address, and refusing a nameless
-    // track.
-    //
-    // A session arrives in pieces: the uri first, the title and the cover a
-    // moment later. Recorded on the uri alone, what landed in the history was a
-    // row with no name and no picture, which is the ghost you could not tap
-    // away. Waiting for a title costs nothing, because the same effect runs
-    // again when it arrives. (From HectorZL's #19.)
-    LaunchedEffect(playback.mediaId, playback.title, playback.artworkUrl) {
-        val uri = playback.mediaId ?: return@LaunchedEffect
-        if (playback.title.isBlank()) return@LaunchedEffect
-        viewModel.recordPlayed(
-            CatalogTrack(
-                uri = uri,
-                name = playback.title,
-                artist = playback.artist,
-                durationMs = playback.durationMs,
-                artworkUrl = playback.artworkUrl,
-            ),
-        )
-    }
 
     var canvas by remember { mutableStateOf<CanvasClip?>(null) }
 
@@ -1790,15 +1779,9 @@ fun SquareApp(
                 // lit again, by a different route.
                 var activeTab by rememberSaveable { mutableStateOf(Routes.HOME) }
                 /**
-                 * Whether the bar is currently the search field.
-                 *
-                 * Not the same question as "is the search page on screen": the
-                 * page stays while the field goes, which is what tapping the
-                 * search tab a second time does — the results are still there to
-                 * read, the keyboard and the field are out of the way, and the
-                 * bar is a bar again. Reset on the way out of the page, so
-                 * coming back to search opens typing-ready as it did the first
-                 * time.
+                 * Set by a tap on search: the page puts the cursor in its field
+                 * and takes this back. Coming back to the page another way
+                 * leaves the results to be read, with no keyboard over them.
                  */
                 var searchOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -2142,7 +2125,14 @@ fun SquareApp(
                                 playlistOrder = playlistOrder,
                                 recent = recent,
                                 onPlayRecent = { tracks, index ->
-                                    onPlay(tracks, index, null, false, playAgainLabel, 0L)
+                                    // The one tapped, and what follows from it:
+                                    // see PlaybackService.maybeContinueYouTube.
+                                    val chosen = tracks.getOrNull(index)
+                                    if (chosen != null && viewModel.goesOnFrom(chosen.uri)) {
+                                        onPlay(listOf(chosen), 0, null, false, playAgainLabel, 0L)
+                                    } else {
+                                        onPlay(tracks, index, null, false, playAgainLabel, 0L)
+                                    }
                                 },
                                 onPlayFeed = { tracks, index, label ->
                                     onPlay(tracks, index, null, false, label, 0L)
@@ -2187,7 +2177,9 @@ fun SquareApp(
                                         seed.uri.startsWith(dev.lelonio.square.backend.youtube.YouTubeBackend.TRACK_PREFIX) ||
                                             seed.uri.startsWith(dev.lelonio.square.backend.youtube.YouTubeBackend.VIDEO_PREFIX)
                                         )
-                                    if (seed == null || !youtube) {
+                                    if (seed != null && viewModel.goesOnFrom(seed.uri)) {
+                                        onPlay(listOf(seed), 0, null, false, trendingLabel, 0L)
+                                    } else if (seed == null || !youtube) {
                                         onPlay(tracks, index, null, false, trendingLabel, 0L)
                                     } else {
                                         // A song picked from YouTube's shelves plays
@@ -2373,6 +2365,8 @@ fun SquareApp(
                             SearchScreen(
                                 state = search,
                                 onQuery = viewModel::onSearchQuery,
+                                typeNow = searchOpen,
+                                onTyping = { searchOpen = false },
                                 webApi = webApi,
                                 contentPadding = listPadding,
                                 nowPlayingUri = playback.mediaId,
@@ -2381,7 +2375,11 @@ fun SquareApp(
                                 onPlayTrack = { tracks, index ->
                                     val chosen = tracks.getOrNull(index)
                                     chosen?.let(viewModel::recordSearchPlay)
-                                    if (chosen != null && !offlineNow && !chosen.isEpisode && viewModel.hasRadio(chosen.uri)) {
+                                    if (chosen != null && !chosen.isEpisode && viewModel.goesOnFrom(chosen.uri)) {
+                                        // Its singer, then songs like it, added by
+                                        // the service; see SmartQueue.
+                                        onPlay(listOf(chosen), 0, null, false, searchLabel, 0L)
+                                    } else if (chosen != null && !offlineNow && !chosen.isEpisode && viewModel.hasRadio(chosen.uri)) {
                                         // The song, and then songs like it.
                                         //
                                         // The rest of the results are not a
@@ -2439,7 +2437,10 @@ fun SquareApp(
                             TabPage(Routes.LIBRARY, back = tabBack) {
                             LaunchedEffect(backend, state is MainViewModel.UiState.Ready) { viewModel.syncListeningHistory() }
                             LibraryScreen(
-                                state = state,
+                                state = remember(state, offlineLists) {
+                                    (state as? MainViewModel.UiState.Ready)
+                                        ?.let { it.copy(playlists = offlineLists + it.playlists) } ?: state
+                                },
                                 contentPadding = listPadding,
                                 onLogIn = viewModel::logIn,
                                 onRetry = { viewModel.retryFailed() },
@@ -2453,8 +2454,13 @@ fun SquareApp(
                                 reorderingPinned = reorderingPinned,
                                 onReorderPinned = viewModel::reorderPinned,
                                 onReorderPinnedDone = { viewModel.setReorderingPinned(false) },
-                                canEdit = viewModel.canEditPlaylists,
-                                onCreatePlaylist = { naming = NamingRequest(null) },
+                                // With no account the plus makes a list on
+                                // this phone; see DownloadStore.LIST_PREFIX.
+                                canEdit = true,
+                                onCreatePlaylist = {
+                                    if (viewModel.canEditPlaylists) naming = NamingRequest(null)
+                                    else namingOffline = OfflineNaming()
+                                },
                                 createKinds = backend == dev.lelonio.square.backend.BackendId.SPOTIFY,
                                 onCreate = { kind ->
                                     when (kind) {
@@ -2477,6 +2483,11 @@ fun SquareApp(
                                     }
                                 },
                                 onPlaylistMenu = {
+                                    if (dev.lelonio.square.data.DownloadStore.isList(it.uri)) {
+                                        offlineMenu = it
+                                        return@LibraryScreen
+                                    }
+                                    if (!viewModel.canEditPlaylists) return@LibraryScreen
                                     // Whose it is, from the library's own index;
                                     // unknown is still offered, as before.
                                     playlistMenuMine = it.mine != false
@@ -2766,6 +2777,10 @@ fun SquareApp(
                                     onToggleSaved = viewModel::toggleSaved,
                                     onMenu = {
                                         val uri = page.uri ?: return@PlaylistScreen
+                                        if (dev.lelonio.square.data.DownloadStore.isList(uri)) {
+                                            offlineMenu = CatalogPlaylist(uri = uri, name = page.name, artworkUrl = page.artworkUrl)
+                                            return@PlaylistScreen
+                                        }
                                         // What the menu is allowed to offer, from
                                         // the page that knows: whose list this is,
                                         // and whether it is in the library at all.
@@ -2827,11 +2842,9 @@ fun SquareApp(
                         // across the whole of a landscape screen is a strip
                         // of glass with the controls lost at its ends.
                         .then(if (landscape) Modifier.widthIn(max = 640.dp) else Modifier.fillMaxWidth())
-                        // The bar is where you type now, so it has to be above
-                        // the keyboard: the search field lived on the page until
-                        // a moment ago, where the keyboard covering the bottom of
-                        // the screen cost nothing.
-                        .imePadding()
+                        // Not lifted over the keyboard, which covers it: with
+                        // the field at the top of the search page, what is
+                        // playing and the tabs only stood over the results.
                         // Hidden as the player takes over, and out of the way
                         // before it covers it: a tab bar under a full-screen
                         // player still swallows the taps meant for the
@@ -3415,28 +3428,12 @@ fun SquareApp(
                         // accent of whatever was playing at startup while the
                         // open bar followed the song, and why the search icon
                         // drifted from the rest.
-                        contentKey = listOf(activeTab, searching, searchOpen, tabAccent, barInk),
+                        contentKey = listOf(activeTab, searching, tabAccent, barInk),
                         expandedTabsHeight = BarHeight,
                         // Search is one of the places now, so the circle beside
                         // the pill would be the same control twice. It stays for
                         // the folded bar, where there is no pill to hold it.
                         standaloneInExpanded = false,
-                        // Tapping the search tab grows it into the field, and
-                        // the tabs fold away behind it. Tapping it again puts
-                        // the field away and leaves the results; see searchOpen.
-                        searchMode = searching && searchOpen,
-                        searchBarContent = if (searching && searchOpen) {
-                            { fieldModifier ->
-                                BarSearchField(
-                                    query = search.query,
-                                    onQuery = viewModel::onSearchQuery,
-                                    modifier = fieldModifier,
-                                    ink = barInk,
-                                )
-                            }
-                        } else {
-                            null
-                        },
                         tabsFillWidth = true,
                         inlineAccessory = accessory,
                         expandedAccessory = accessory,
@@ -3610,21 +3607,10 @@ fun SquareApp(
                                 )
                             },
                             onClick = {
-                                // Folded, the field has nowhere to be: the tap
-                                // opens the bar into it rather than closing it.
-                                if (searching && searchOpen && !tabBarScroll.isInline) {
-                                    // Already typing: this is the way out of it.
-                                    // The field goes and the keyboard with it,
-                                    // the results stay where they are.
-                                    searchOpen = false
-                                    focus.clearFocus()
-                                    keyboard?.hide()
-                                } else {
-                                    viewModel.clearPageHistory()
-                                    searchOpen = true
-                                    tabBarScroll.expand()
-                                    navController.switchTab(Routes.SEARCH)
-                                }
+                                viewModel.clearPageHistory()
+                                searchOpen = true
+                                tabBarScroll.expand()
+                                navController.switchTab(Routes.SEARCH)
                             },
                         )
                         // And still a circle beside the folded bar, so a reader
@@ -3790,6 +3776,37 @@ fun SquareApp(
                           ) {
                             PlayerScreen(
                                 state = playerState,
+                                downloadState = playback.mediaId.let { uri ->
+                                    when {
+                                        uri == null -> dev.lelonio.square.data.DownloadState.None
+                                        uri in downloadedFiles -> dev.lelonio.square.data.DownloadState.Done
+                                        uri in downloadProgress ->
+                                            dev.lelonio.square.data.DownloadState.Running(downloadProgress.getValue(uri))
+                                        downloadOwnerTracks.values.any { uri in it } ->
+                                            dev.lelonio.square.data.DownloadState.Queued
+                                        else -> dev.lelonio.square.data.DownloadState.None
+                                    }
+                                },
+                                onDownload = playback.mediaId
+                                    ?.takeIf { viewModel.canKeep(it) && (!offlineNow || it in downloadedFiles) }
+                                    ?.let { uri ->
+                                        {
+                                            keeping = CatalogTrack(
+                                                uri = uri,
+                                                name = playback.title,
+                                                artist = playback.artist,
+                                                artistUri = playback.artistUri,
+                                                artists = playback.artists,
+                                                album = playback.album,
+                                                albumUri = playback.albumUri,
+                                                durationMs = playback.durationMs,
+                                                explicit = playback.explicit,
+                                                artworkUrl = playback.artworkUrl,
+                                            )
+                                        }
+                                    },
+                                onChooseOutput = { choosingOutput = true }
+                                    .takeIf { backend != dev.lelonio.square.backend.BackendId.SPOTIFY },
                                 djSpeaking = djSpeaking,
                                 // The title is the way onto the record. The
                                 // address travels with the queue where the
@@ -4319,6 +4336,58 @@ fun SquareApp(
                     }
                 }
 
+                OfflineListSheets(
+                    keeping = keeping,
+                    onKeeping = { keeping = it },
+                    naming = namingOffline,
+                    onNaming = { namingOffline = it },
+                    menu = offlineMenu,
+                    onMenu = { offlineMenu = it },
+                    lists = offlineLists,
+                    owners = downloadOwnerTracks,
+                    onDownloadInto = viewModel::downloadInto,
+                    onRemoveFrom = viewModel::removeFromOfflineList,
+                    onRename = viewModel::renameOfflineList,
+                    onDelete = { deletingOffline = it },
+                    backdrop = overlayBackdrop,
+                )
+
+                dev.lelonio.square.ui.components.ConfirmDialog(
+                    target = deletingOffline,
+                    title = { stringResource(R.string.delete_playlist_title) },
+                    message = { stringResource(R.string.offline_delete_message, it.name) },
+                    confirmLabel = stringResource(R.string.delete),
+                    onConfirm = { target ->
+                        deletingOffline = null
+                        viewModel.deleteOfflineList(target.uri)
+                        if (playlist.uri == target.uri &&
+                            navController.currentDestination?.route == Routes.PLAYLIST
+                        ) navController.popBackStack()
+                    },
+                    onDismiss = { deletingOffline = null },
+                )
+
+                val outputContext = LocalContext.current
+                TrackSheet(
+                    visible = choosingOutput,
+                    title = stringResource(R.string.output_title),
+                    subtitle = stringResource(R.string.output_alexa_hint),
+                    artworkUrl = null,
+                    backdrop = overlayBackdrop,
+                    onDismiss = { choosingOutput = false },
+                ) {
+                    TrackSheetAction(stringResource(R.string.output_choose), PhosphorIcons.Regular.SpeakerHigh) {
+                        choosingOutput = false
+                        if (!dev.lelonio.square.playback.OutputSwitcher.choose(outputContext)) {
+                            dev.lelonio.square.playback.OutputSwitcher.pair(outputContext)
+                        }
+                    }
+                    TrackSheetAction(stringResource(R.string.output_pair), PhosphorIcons.Regular.Bluetooth) {
+                        choosingOutput = false
+                        dev.lelonio.square.playback.OutputSwitcher.pair(outputContext)
+                    }
+                }
+
                 dev.lelonio.square.ui.components.ConfirmDialog(
                     target = unkeeping,
                     title = { stringResource(R.string.remove_download) },
@@ -4509,10 +4578,34 @@ fun SquareApp(
                         // still owed to that playlist — and a row that looks
                         // like it removes something and removes nothing is
                         // worse than no row.
+                        // Out of the list on this phone that is open behind.
+                        val shownList = playlist.uri
+                        if (dev.lelonio.square.data.DownloadStore.isList(shownList) &&
+                            menu.track.uri in downloadOwnerTracks[shownList].orEmpty()
+                        ) {
+                            TrackSheetAction(
+                                stringResource(R.string.offline_remove_from_list),
+                                PhosphorIcons.Regular.Trash,
+                                destructive = true,
+                            ) {
+                                trackMenu = null
+                                viewModel.removeFromOfflineList(shownList!!, menu.track.uri)
+                            }
+                        }
+                        // Into a list of the listener's own on this phone.
+                        if (viewModel.canKeep(menu.track.uri) &&
+                            (!offlineNow || menu.track.uri in downloadedFiles)
+                        ) {
+                            TrackSheetAction(stringResource(R.string.offline_download_into), PhosphorIcons.Regular.Download) {
+                                val track = menu.track
+                                trackMenu = null
+                                keeping = track
+                            }
+                        }
                         val onItsOwn = menu.track.uri in downloadSingles
                         val here = menu.track.uri in downloadedFiles
                         if (viewModel.canKeep(menu.track.uri) &&
-                            (onItsOwn || (!here && !offlineNow))
+                            onItsOwn
                         ) {
                             val kept = onItsOwn
                             TrackSheetAction(
@@ -5222,101 +5315,6 @@ private fun savedPlaybackSeed(context: android.content.Context): PlaybackState? 
 }
 
 /**
- * The search field, living in the bar.
- *
- * The circle the listener tapped grows into this, so it is focused as it
- * arrives: whoever pressed the magnifier wants to type. The cross clears the
- * field and appears only once there is something to clear.
- */
-@Composable
-private fun BarSearchField(
-    query: String,
-    onQuery: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    /** The bar's own white, carrying the colour of the page behind it. */
-    ink: Color = Ink,
-) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-
-    // Held as a value with a selection, so a field that opens on words already
-    // typed puts the cursor after them, where the listener carries on typing;
-    // a plain string put it before the first letter. Kept in step with the
-    // query from outside, which the cross and a search from history change.
-    var field by remember {
-        mutableStateOf(
-            androidx.compose.ui.text.input.TextFieldValue(query, androidx.compose.ui.text.TextRange(query.length)),
-        )
-    }
-    LaunchedEffect(query) {
-        if (field.text != query) {
-            field = androidx.compose.ui.text.input.TextFieldValue(query, androidx.compose.ui.text.TextRange(query.length))
-        }
-    }
-
-    // The field inside the searchable bar, at GlassTextField.search's
-    // measures: 12 in from the bar's edge, the magnifier 20 across and 8 from
-    // the words, the words at 16, the clear button 18, fading and growing in.
-    val light = dev.lelonio.square.ui.glass.isLightGlassPage()
-    val iconColor = if (light) Color(0x99000000) else Color(0x99FFFFFF)
-    val textColor = ink.copy(alpha = 0.9f)
-    val textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 1.2.em, color = textColor)
-    Row(
-        modifier.padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            PhosphorIcons.Regular.MagnifyingGlass,
-            contentDescription = null,
-            tint = iconColor,
-            modifier = Modifier.size(20.dp),
-        )
-        BasicTextField(
-            value = field,
-            onValueChange = {
-                field = it
-                if (it.text != query) onQuery(it.text)
-            },
-            singleLine = true,
-            textStyle = textStyle,
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(textColor),
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 8.dp)
-                .focusRequester(focus),
-            decorationBox = { field ->
-                if (query.isEmpty()) {
-                    Text(
-                        stringResource(R.string.search_placeholder),
-                        style = textStyle.copy(color = ink.copy(alpha = 0.5f)),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                field()
-            },
-        )
-        androidx.compose.animation.AnimatedVisibility(
-            visible = query.isNotEmpty(),
-            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
-                androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(180)),
-            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)) +
-                androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(180)),
-        ) {
-            Icon(
-                PhosphorIcons.Fill.XCircle,
-                contentDescription = stringResource(R.string.clear),
-                tint = iconColor,
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .size(18.dp)
-                    .pressable(onClick = { onQuery("") }, pressedScale = 0.9f),
-            )
-        }
-    }
-}
-
-/**
  * Waits for the song to be playing before fetching what surrounds it.
  *
  * Everything the player shows around a track — the Canvas clip above all, which
@@ -5442,4 +5440,93 @@ private tailrec fun android.content.Context.hostActivity(): android.app.Activity
     is android.app.Activity -> this
     is android.content.ContextWrapper -> baseContext.hostActivity()
     else -> null
+}
+
+/**
+ * The lists on this phone: picking or naming the one a song is downloaded
+ * into, and the menu of each; see DownloadStore.LIST_PREFIX.
+ */
+@Composable
+private fun BoxScope.OfflineListSheets(
+    keeping: CatalogTrack?,
+    onKeeping: (CatalogTrack?) -> Unit,
+    naming: OfflineNaming?,
+    onNaming: (OfflineNaming?) -> Unit,
+    menu: CatalogPlaylist?,
+    onMenu: (CatalogPlaylist?) -> Unit,
+    lists: List<CatalogPlaylist>,
+    owners: Map<String, List<String>>,
+    onDownloadInto: (String, CatalogTrack?) -> Unit,
+    onRemoveFrom: (String, String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onDelete: (CatalogPlaylist) -> Unit,
+    backdrop: Backdrop,
+) {
+    // The last song kept while the sheet goes away, so it does not empty as it leaves.
+    var lastKeeping by remember { mutableStateOf(keeping) }
+    if (keeping != null) lastKeeping = keeping
+    TrackSheet(
+        visible = keeping != null,
+        title = lastKeeping?.name.orEmpty(),
+        subtitle = stringResource(R.string.offline_choose_list),
+        artworkUrl = lastKeeping?.artworkUrl,
+        backdrop = backdrop,
+        onDismiss = { onKeeping(null) },
+    ) {
+        val track = lastKeeping
+        if (track != null) {
+            TrackSheetAction(stringResource(R.string.offline_new_list), PhosphorIcons.Regular.Plus) {
+                onKeeping(null)
+                onNaming(OfflineNaming(track))
+            }
+            lists.forEach { list ->
+                val inIt = track.uri in owners[list.uri].orEmpty()
+                TrackSheetAction(
+                    list.name,
+                    if (inIt) PhosphorIcons.Fill.CheckCircle else PhosphorIcons.Regular.MusicNotes,
+                ) {
+                    onKeeping(null)
+                    if (inIt) onRemoveFrom(list.uri, track.uri) else onDownloadInto(list.name, track)
+                }
+            }
+        }
+    }
+
+    var lastMenu by remember { mutableStateOf(menu) }
+    if (menu != null) lastMenu = menu
+    TrackSheet(
+        visible = menu != null,
+        title = lastMenu?.name.orEmpty(),
+        subtitle = stringResource(R.string.offline_list),
+        artworkUrl = lastMenu?.artworkUrl,
+        backdrop = backdrop,
+        onDismiss = { onMenu(null) },
+    ) {
+        val list = lastMenu
+        if (list != null) {
+            TrackSheetAction(stringResource(R.string.rename), PhosphorIcons.Regular.PencilSimple) {
+                onMenu(null)
+                onNaming(OfflineNaming(renaming = list))
+            }
+            TrackSheetAction(stringResource(R.string.delete), PhosphorIcons.Regular.Trash, destructive = true) {
+                onMenu(null)
+                onDelete(list)
+            }
+        }
+    }
+
+    naming?.let { request ->
+        dev.lelonio.square.ui.components.NameDialog(
+            title = stringResource(if (request.renaming != null) R.string.rename else R.string.new_playlist),
+            initial = request.renaming?.name.orEmpty(),
+            confirmLabel = stringResource(if (request.renaming != null) R.string.save else R.string.create),
+            onConfirm = { name ->
+                onNaming(null)
+                if (request.renaming != null) onRename(request.renaming.uri, name)
+                else onDownloadInto(name, request.track)
+            },
+            onDismiss = { onNaming(null) },
+            placeholder = stringResource(R.string.offline_name_hint),
+        )
+    }
 }

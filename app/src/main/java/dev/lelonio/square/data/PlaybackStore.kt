@@ -56,9 +56,12 @@ class PlaybackStore(context: Context) {
         val trimmed = if (state.shuffleOrder != null || state.tracks.size <= MAX_TRACKS) {
             state
         } else {
+            // Around the song playing: a queue that goes on by itself gets past
+            // the cap, and its first songs alone came back on the wrong one.
+            val from = (state.index - KEPT_BEFORE).coerceIn(0, state.tracks.size - MAX_TRACKS)
             state.copy(
-                tracks = state.tracks.take(MAX_TRACKS),
-                index = state.index.coerceIn(0, MAX_TRACKS - 1),
+                tracks = state.tracks.subList(from, from + MAX_TRACKS),
+                index = (state.index - from).coerceIn(0, MAX_TRACKS - 1),
             )
         }
         prefs.edit()
@@ -79,5 +82,6 @@ class PlaybackStore(context: Context) {
         const val FILE_NAME = "square_playback"
         const val KEY_STATE = "state"
         const val MAX_TRACKS = 200
+        const val KEPT_BEFORE = 50
     }
 }

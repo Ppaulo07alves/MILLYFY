@@ -659,6 +659,35 @@ class YouTubeBackend(private val account: YouTubeAccount) : MusicBackend {
             .map(::toCatalogTrack)
     }
 
+    /**
+     * The songs of [track]'s main singer, best known first; empty when there is
+     * no telling who that is.
+     *
+     * Their page names five and links the whole list. A song that came without
+     * its singer's address is looked up by the name.
+     */
+    suspend fun songsOfArtist(track: CatalogTrack): List<CatalogTrack> = withContext(Dispatchers.IO) {
+        val address = track.artistUri ?: track.artists.firstNotNullOfOrNull { it.uri }
+        val listed = address?.let { uri ->
+            runCatching {
+                val page = YouTube.artist(publicArtistId(uri.removePrefix(ARTIST_PREFIX))).getOrThrow()
+                val top = page.sections.firstOrNull { section ->
+                    section.items.isNotEmpty() && section.items.all { it is SongItem }
+                }
+                val whole = moreUriOf(top?.moreEndpoint?.browseId)?.let { more ->
+                    runCatching {
+                        YouTube.playlist(more.removePrefix(PLAYLIST_PREFIX)).getOrThrow().songs
+                    }.getOrNull()
+                }
+                (whole?.takeIf { it.isNotEmpty() } ?: top?.items.orEmpty().filterIsInstance<SongItem>())
+                    .map(::toCatalogTrack)
+            }.onFailure { android.util.Log.w(LOG_TAG, "songs of $uri", it) }.getOrNull()
+        }.orEmpty()
+        if (listed.isNotEmpty()) return@withContext listed
+        val name = dev.lelonio.square.playback.SmartQueue.mainArtist(track)
+        if (name.isEmpty()) emptyList() else YouTubeSearch().search(name).songs.map(::toCatalogTrack)
+    }
+
     /** Conversions run on past the list that asked for them; see [asSongs]. */
     private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 

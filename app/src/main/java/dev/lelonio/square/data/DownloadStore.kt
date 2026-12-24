@@ -138,6 +138,11 @@ class DownloadStore(context: Context) {
         get() = _owners.asStateFlow()
     private val _owners = MutableStateFlow<Map<String, List<String>>>(emptyMap())
 
+    /** What each owner is called, for the lists made here. */
+    val labels: StateFlow<Map<String, OwnerLabel>>
+        get() = _labels.asStateFlow()
+    private val _labels = MutableStateFlow<Map<String, OwnerLabel>>(emptyMap())
+
     /** Downloads in flight, as a fraction. Never persisted. */
     val progress: StateFlow<Map<String, Float>> = _progress.asStateFlow()
 
@@ -450,6 +455,52 @@ class DownloadStore(context: Context) {
         }
     }
 
+    /**
+     * Adds a song to a list of the listener's own, kept on this phone alone;
+     * the list is made if it is not there. See [LIST_PREFIX].
+     */
+    suspend fun addToList(listUri: String, name: String, track: CatalogTrack?) = writeLock.withLock {
+        ensureLoaded()
+        val current = _index.value
+        val existing = current.owners[listUri].orEmpty()
+        val label = current.labels[listUri] ?: OwnerLabel(name = name)
+        publish(
+            current.copy(
+                owners = current.owners +
+                    (listUri to if (track == null || track.uri in existing) existing else existing + track.uri),
+                tracks = if (track == null) current.tracks else current.tracks + (track.uri to track),
+                labels = current.labels +
+                    (listUri to label.copy(artworkUrl = label.artworkUrl ?: track?.artworkUrl)),
+                failures = if (track == null) current.failures else current.failures - track.uri,
+            ),
+        )
+        save()
+    }
+
+    /** Takes a song out of one of those lists; its file goes with [pruneOrphans]. */
+    suspend fun removeFromList(listUri: String, trackUri: String) = writeLock.withLock {
+        ensureLoaded()
+        val current = _index.value
+        val left = current.owners[listUri].orEmpty() - trackUri
+        val label = current.labels[listUri]
+        publish(
+            current.copy(
+                owners = current.owners + (listUri to left),
+                labels = if (label == null) current.labels else current.labels +
+                    (listUri to label.copy(artworkUrl = left.firstOrNull()?.let { current.tracks[it]?.artworkUrl })),
+            ),
+        )
+        save()
+    }
+
+    suspend fun renameList(listUri: String, name: String) = writeLock.withLock {
+        ensureLoaded()
+        val current = _index.value
+        val label = current.labels[listUri] ?: return@withLock
+        publish(current.copy(labels = current.labels + (listUri to label.copy(name = name))))
+        save()
+    }
+
     /** Adds one track to the automatic download of liked songs. */
     suspend fun addLiked(track: CatalogTrack) {
         val existing = _owners.value[LIKED].orEmpty()
@@ -633,6 +684,7 @@ class DownloadStore(context: Context) {
     private fun publish(index: Index) {
         _index.value = index
         _files.value = index.files
+        _labels.value = index.labels
         _owners.value = index.owners
         _failures.value = index.failures
     }
@@ -681,6 +733,14 @@ class DownloadStore(context: Context) {
 
         /** The owner every single track downloaded on its own belongs to. */
         const val SINGLES = "downloads:tracks"
+
+        /**
+         * What the address of a list made on this phone starts with: a name the
+         * listener wrote ("Gospel", "Sertanejo") and the songs kept under it.
+         */
+        const val LIST_PREFIX = "downloads:list:"
+
+        fun isList(uri: String?): Boolean = uri?.startsWith(LIST_PREFIX) == true
 
         /** The owner the automatic download of the liked songs writes to. */
         const val LIKED = "downloads:liked"

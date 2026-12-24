@@ -26,6 +26,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.sp
+import com.adamglin.phosphoricons.Bold
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -106,15 +120,12 @@ fun SearchScreen(
     /** Opens the same track sheet the library rows open. */
     onTrackMenu: (CatalogTrack) -> Unit,
     onOpenContext: (SearchItem) -> Unit,
-    /**
-     * What is typed goes here.
-     *
-     * The field used to live in the bottom bar, growing out of the search
-     * circle. That was a local change to the bar, and the bar is the library's
-     * again — so the box you type in is back on the page that answers it, which
-     * is also where every other client puts it.
-     */
+    /** What is typed, from the field at the top of this page. */
     onQuery: (String) -> Unit,
+    /** The search button was just tapped: put the cursor in the field. */
+    typeNow: Boolean = false,
+    /** Called once that is done. */
+    onTyping: () -> Unit = {},
     /** Asked for as the list nears its end; see MainViewModel.loadMoreSearch. */
     onLoadMore: () -> Unit = {},
     backdrop: Backdrop,
@@ -144,23 +155,32 @@ fun SearchScreen(
         if (nearEnd && !state.loading && !state.loadingMore && !state.exhausted) onLoadMore()
     }
 
+    // The keyboard goes as soon as the results are being read.
+    val focus = LocalFocusManager.current
+    val dragged by listState.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) { if (dragged) focus.clearFocus() }
+    // And once a song is chosen, so what is playing can be seen again.
+    val play: (List<CatalogTrack>, Int) -> Unit = { tracks, index ->
+        focus.clearFocus()
+        onPlayTrack(tracks, index)
+    }
+
+    // Title and field stay where they are; only what answers them scrolls.
+    Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
+    dev.lelonio.square.ui.components.TabHeader(title = stringResource(R.string.search))
+    SearchField(
+        query = state.query,
+        onQuery = onQuery,
+        typeNow = typeNow,
+        onTyping = onTyping,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+    )
     LazyColumn(
-        Modifier.fillMaxSize(),
+        // Ends where the keyboard starts, so the last row can be reached.
+        Modifier.weight(1f).fillMaxWidth().imePadding(),
         state = listState,
-        contentPadding = contentPadding,
+        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
     ) {
-        // No field here: it is in the bar, where the search button grows into
-        // it. A page that answers a query by drawing a second box asks which of
-        // the two is listening.
-
-        // Its heading where every main tab's is; see TabHeader.
-        item(contentType = "title") {
-            dev.lelonio.square.ui.components.TabHeader(
-                title = stringResource(R.string.search),
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-        }
-
         // The last results stay while the next are fetched, rather than the page
         // emptying to a spinner at every pause in the typing.
         if (!state.results.isEmpty && state.query.isNotBlank()) {
@@ -229,7 +249,7 @@ fun SearchScreen(
                                 artworkUrl = track.artworkUrl,
                                 highlighted = track.uri == nowPlayingUri,
                                 round = false,
-                                onClick = { onPlayTrack(songs, at) },
+                                onClick = { play(songs, at) },
                                 onMenu = { onTrackMenu(track) },
                             )
                         }
@@ -317,7 +337,7 @@ fun SearchScreen(
                                         // queue carries on past it.
                                         val songs = state.results.tracks
                                         val at = songs.indexOfFirst { it.uri == track.uri }
-                                        if (at >= 0) onPlayTrack(songs, at) else onPlayTrack(listOf(track), 0)
+                                        if (at >= 0) play(songs, at) else play(listOf(track), 0)
                                     },
                                     onMenu = { onTrackMenu(track) },
                                     badge = stringResource(R.string.lyrics_match)
@@ -358,7 +378,7 @@ fun SearchScreen(
                                 artworkUrl = track.artworkUrl,
                                 highlighted = track.uri == nowPlayingUri,
                                 round = false,
-                                onClick = { onPlayTrack(tracks, index) },
+                                onClick = { play(tracks, index) },
                                 // Only tracks have one: an artist row opens a
                                 // page, and there is nothing to queue, add or
                                 // share about it that the page does not do
@@ -388,7 +408,7 @@ fun SearchScreen(
                                 highlighted = video.uri == nowPlayingUri,
                                 round = false,
                                 // Played as a video: the picture is what they are.
-                                onClick = { onPlayTrack(videos, index) },
+                                onClick = { play(videos, index) },
                                 onMenu = { onTrackMenu(video) },
                             )
                         }
@@ -425,7 +445,7 @@ fun SearchScreen(
                                 artworkUrl = episode.artworkUrl,
                                 highlighted = episode.uri == nowPlayingUri,
                                 round = false,
-                                onClick = { onPlayTrack(episodes, index) },
+                                onClick = { play(episodes, index) },
                                 onMenu = { onTrackMenu(episode) },
                             )
                         }
@@ -455,7 +475,96 @@ fun SearchScreen(
             }
         }
     }
+    }
 }
+
+/** The box searched from: magnifier, words, and a cross to start again. */
+@Composable
+private fun SearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    typeNow: Boolean,
+    onTyping: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val requester = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(typeNow) {
+        if (!typeNow) return@LaunchedEffect
+        // After the page has arrived: a field not yet placed takes no focus.
+        delay(FOCUS_AFTER_MS)
+        runCatching { requester.requestFocus() }
+        onTyping()
+    }
+
+    // Held with its selection, so words put in from outside leave the cursor
+    // after them rather than before the first letter.
+    var field by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+    LaunchedEffect(query) {
+        if (field.text != query) field = TextFieldValue(query, TextRange(query.length))
+    }
+
+    val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 20.sp, color = Ink)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(Ink.copy(alpha = 0.10f))
+            .padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            PhosphorIcons.Bold.MagnifyingGlass,
+            contentDescription = null,
+            tint = dev.lelonio.square.ui.theme.Accent,
+            modifier = Modifier.size(20.dp),
+        )
+        BasicTextField(
+            value = field,
+            onValueChange = {
+                field = it
+                if (it.text != query) onQuery(it.text)
+            },
+            singleLine = true,
+            textStyle = style,
+            cursorBrush = SolidColor(dev.lelonio.square.ui.theme.Accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            modifier = Modifier.weight(1f).padding(start = 10.dp).focusRequester(requester),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (field.text.isEmpty()) {
+                        Text(
+                            stringResource(R.string.search_placeholder),
+                            style = style.copy(color = InkDim),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+        if (field.text.isNotEmpty()) {
+            Box(
+                Modifier.size(50.dp).pressable(onClick = { onQuery("") }, pressedScale = 0.9f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    PhosphorIcons.Bold.X,
+                    contentDescription = stringResource(R.string.clear),
+                    tint = InkDim,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        } else {
+            Box(Modifier.size(16.dp))
+        }
+    }
+}
+
+private const val FOCUS_AFTER_MS = 250L
 
 /** The same chips the home page filters with; see the note there. */
 @Composable

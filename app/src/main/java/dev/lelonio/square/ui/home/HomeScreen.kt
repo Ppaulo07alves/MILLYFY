@@ -1750,6 +1750,23 @@ private fun YouTubeHome(
             }
         }
 
+        // First: what the listener has been playing is what they most often
+        // come back for.
+        if (recent.isNotEmpty()) {
+            item(key = "recent-head") { Heading(stringResource(R.string.play_again)) }
+            item(key = "recent") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(top = 14.dp),
+                ) {
+                    itemsIndexed(recent, key = { _, track -> track.uri }) { index, track ->
+                        TrackTile(track) { onPlayRecent(recent, index) }
+                    }
+                }
+            }
+        }
+
         val featured = home.rows.firstOrNull { it.tracks.isNotEmpty() }
         if (featured != null) {
             item(key = "featured") {
@@ -1819,23 +1836,6 @@ private fun YouTubeHome(
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(22.dp),
                     )
-                }
-            }
-        }
-
-        // Last: the rows above change on their own, this one only changes
-        // because the user did something.
-        if (recent.isNotEmpty()) {
-            item(key = "recent-head") { Heading(stringResource(R.string.play_again)) }
-            item(key = "recent") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(top = 14.dp),
-                ) {
-                    itemsIndexed(recent, key = { _, track -> track.uri }) { index, track ->
-                        TrackTile(track) { onPlayRecent(recent, index) }
-                    }
                 }
             }
         }
