@@ -81,11 +81,6 @@ class Updater(context: Context) {
      * button is pressed and at no other time.
      */
     suspend fun check() {
-        // The releases asked for below are the original Square's, not this app's.
-        if (!ENABLED) {
-            _state.value = State.UpToDate
-            return
-        }
         _state.value = State.Checking
         val result = runCatching { withContext(Dispatchers.IO) { latestRelease() } }
             .getOrElse {
@@ -357,10 +352,8 @@ class Updater(context: Context) {
     companion object {
         private const val TAG = "Updater"
 
-        /** Off until this app has a release page of its own in [REPO]. */
-        private val ENABLED = false
-
-        const val REPO = "Lelonio/Square"
+        /** This app's own releases; see marca.properties. */
+        const val REPO = BuildConfig.MARCA_REPOSITORIO
 
         /** Told apart from a network failure so the UI can offer the way out. */
         const val REASON_PERMISSION = "permission"

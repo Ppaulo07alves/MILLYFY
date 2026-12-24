@@ -1,14 +1,8 @@
 name: Release
 
-# A tag like v2.2.4 builds the signed APKs and leaves them on a draft release:
-# one per ABI and a universal one.
-# The notes are still written by hand, and publishing the draft is still a
-# person's decision. Run by hand, it builds and signs the same way but only
-# keeps the APK as an artifact, which is how the setup can be tried without
-# a release.
+# Run by hand, builds and signs the APKs and keeps them as an artifact. Needs
+# the four SIGNING_ secrets. Releases themselves are published by hand.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -84,7 +78,7 @@ jobs:
             certs=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk")
             echo "$certs"
             digest=$(echo "$certs" | sed -n 's/^Signer.*certificate SHA-256 digest: //p' | head -n 1)
-            if [ "$digest" != "9f3469d5049fa93e6b63effd1ad10a1913c9a65b0f7c9a5f2f770cd8ea27cf0c" ]; then
+            if [ "$digest" != "31c7fc208c6fad05ab8c0b2a50294c3426537b4f43275c495ed8c1cda3194be2" ]; then
               echo "::error::$abi signed with ${digest:-nothing}, not the release key"
               exit 1
             fi

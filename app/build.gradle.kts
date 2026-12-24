@@ -68,12 +68,13 @@ android {
         minSdk = 26
         // soloist-android spike: 28 lets the app execute what it downloads.
         targetSdk = 35
-        versionCode = 110
-        versionName = "1.1.0"
+        versionCode = 120
+        versionName = "1.2.0"
         buildConfigField("boolean", "VERBOSE_LOG", "false")
         buildConfigField("boolean", "GLASS_FLAGS", "false")
         resValue("string", "app_name", marca.getProperty("nome").trim())
         resValue("color", "marca_fundo", "#FF" + marca.getProperty("corFundoEscuro").trim().removePrefix("#"))
+        buildConfigField("String", "MARCA_REPOSITORIO", "\"${marca.getProperty("repositorio").trim()}\"")
         buildConfigField("int", "MARCA_DESTAQUE", marcaColour("corDestaque"))
         buildConfigField("int", "MARCA_FUNDO_ESCURO", marcaColour("corFundoEscuro"))
         buildConfigField("int", "MARCA_FUNDO_CLARO", marcaColour("corFundoClaro"))
