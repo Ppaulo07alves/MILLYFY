@@ -1,0 +1,51 @@
+# The iPhone app, built on a borrowed Mac: the same steps as .github/workflows/ios.yml.
+workflows:
+  iphone:
+    name: MillyFy iPhone
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    scripts:
+      - name: Project
+        script: |
+          which xcodegen || brew install xcodegen
+          cd ios && xcodegen generate
+      - name: App
+        script: |
+          cd ios
+          set -o pipefail
+          xcodebuild -project MillyFy.xcodeproj -scheme MillyFy -configuration Release \
+            -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build > build.log 2>&1 || { grep -E "error" build.log | head -60; exit 1; }
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/MillyFy.app Payload/
+          zip -qry MillyFy.ipa Payload
+      - name: Engine
+        ignore_failure: true
+        script: |
+          cd ios
+          swiftc -swift-version 5 MillyFy/Core/*.swift Teste/main.swift -o teste && ./teste
+      - name: Pictures from a simulated iPhone
+        ignore_failure: true
+        script: |
+          cd ios
+          xcodebuild -project MillyFy.xcodeproj -scheme MillyFy -configuration Release -sdk iphonesimulator \
+            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep error: sim.log; exit 1; }
+          id=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
+          xcrun simctl install "$id" build/Build/Products/Release-iphonesimulator/MillyFy.app
+          mkdir -p fotos
+          foto() { nome=$1; espera=$2; shift 2
+            xcrun simctl launch --console-pty --terminate-running-process "$id" com.millyfy.ios "$@" > "fotos/$nome.txt" 2>&1 &
+            sleep "$espera"; xcrun simctl io "$id" screenshot "fotos/$nome.png"; }
+          foto tocando 45 -tocar "gabriela rocha lugar secreto" -tela YES -baixar YES
+          foto inicio 40
+          foto novidades 15 -aba novidades
+          foto buscar 12 -aba buscar
+          foto cantor 12 -cantor UCtilVkO8eHizeFSs5s5vvCA
+          foto biblioteca 8 -aba biblioteca
+          cat fotos/tocando.txt
+    artifacts:
+      - ios/MillyFy.ipa
+      - ios/build.log
+      - ios/fotos/*
